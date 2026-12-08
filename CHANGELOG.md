@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Add `/fusion-model` command for zero-LLM runtime tier and role model switching (`show`, `[set] <tier|role> <model[#variant]> [--save]`, `reset [tier|role]`), persisted in plugin storage with immediate `agent.reload()`.
+- Raise default `explore` step limit from `30` to `45`.
+- Tighten `sidekick`, `explore`, `worker`, `fusion` skill, and lead guidance prompts: batch edits before verifying once, diff self-check, explicit environment-blocked verification reporting, 5-trigger thrash guard with `Re-plan / BLOCKED if:`, disproving checks & negative-evidence discipline, quoted user constraints, frozen derived data, two-handoff shared DB rule, and grounding before low-level follow-ups.
+- Update `skills/fusion/SKILL.md` for OpenCode 2.3+/2.4+ unconditional background subagents and bump `@opencode/plugin` devDependency to `2.4.6`.
+
 ## 0.1.7
 
 - Add opt-in `readOnlyCommands` shell patterns and `readOnlySkills` skill IDs for `explore`, `reviewer`, and `scout`. Other commands and skills stay denied, including the `fusion` skill.

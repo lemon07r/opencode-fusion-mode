@@ -2,6 +2,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "@opencode/plugin";
 import { leadGuidance } from "./guidance.ts";
+import {
+  COMMAND_NAME,
+  effectiveRoleModel,
+  loadOverrides,
+  runFusionModelCommand,
+  type AvailableModel,
+} from "./model-command.ts";
 import { readOptions } from "./options.ts";
 import { applyRole, enabledRoles, loadPrompt, ROLE_NAMES, type AgentDraft } from "./roles.ts";
 import { reroleTrailingPrefill } from "./step-cap.ts";
@@ -32,12 +39,39 @@ export default {
     const options = readOptions(ctx.options, ROLE_NAMES);
     const roles = enabledRoles(options);
     const prompts = new Map(roles.map((role) => [role, loadPrompt(role)]));
+    const overrides = await loadOverrides(ctx.storage);
 
     await ctx.agent.transform((editor) => {
       for (const role of roles) {
-        editor.update(role, (agent) => applyRole(agent as unknown as AgentDraft, role, options, prompts.get(role)!));
+        const effective = effectiveRoleModel(role, options, overrides).model;
+        editor.update(role, (agent) => applyRole(agent as unknown as AgentDraft, role, options, prompts.get(role)!, effective));
       }
     });
+
+    if (ctx.command?.transform) {
+      await ctx.command.transform((editor) => {
+        editor.add({
+          name: COMMAND_NAME,
+          description: "Show or set Fusion tier/role models [show | <tier|role> <model[#variant]> [--save] | reset]",
+          execute: async (input) => {
+            const output = await runFusionModelCommand(input.prompt.text, {
+              options,
+              overrides,
+              storage: ctx.storage,
+              listModels: async () => {
+                type Entry = AvailableModel & { enabled?: boolean };
+                const res = (await ctx.model.list()) as unknown as readonly Entry[] | { data?: readonly Entry[] };
+                const list: readonly Entry[] = Array.isArray(res) ? res : (res as { data?: readonly Entry[] })?.data ?? [];
+                return list.filter((m) => m.enabled !== false);
+              },
+              reloadAgents: () => ctx.agent.reload(),
+            });
+            // OpenCode 2.4.6 command.execute returns void; throwing surfaces non-LLM feedback cleanly across TUI/Web/Paseo.
+            throw new Error(output);
+          },
+        });
+      });
+    }
 
     const skill = readSkill(readFileSync(SKILL_PATH, "utf8"));
     await ctx.skill.transform((editor) => {

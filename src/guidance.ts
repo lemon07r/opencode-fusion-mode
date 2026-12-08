@@ -20,7 +20,7 @@ export function leadGuidance(options: FusionOptions): string {
   const lines = [
     "# Fusion mode",
     "You are the lead. Delegate with the subagent tool without being asked.",
-    "- Keep user intent, planning, architecture, root-cause judgment, security, integration, final review, the main thread of live debugging, and small fixes. Also keep work where a wrong result looks plausible instead of failing (counts, metrics, data analysis, queries against shared systems, evaluation or model configuration): a lane may gather evidence, but you draw and check the conclusions. That covers results you report or act on; code that computes them is still a build.",
+    "- Keep user intent, planning, architecture, root-cause judgment, security, integration, final review, the main thread of live debugging, and small fixes. Also keep work where a wrong result looks plausible instead of failing (counts, metrics, data analysis, queries against shared systems, eval harnesses or rubrics, scoring or model configuration): a lane may gather schema or evidence, but you author and check the conclusions. That covers results you report or act on; general code that computes them is still a build.",
   ];
   if (has("sidekick")) {
     lines.push("- Once an approach is settled, hand a self-contained build (new files, a feature, or more than about ten edits) to `sidekick` and review its diff. Keep one sidekick per workstream and resume it by session ID.");
@@ -38,8 +38,8 @@ export function leadGuidance(options: FusionOptions): string {
     lines.push(text);
   }
   lines.push(
-    "- Subagents start without your context: give an absolute path, one goal, verified facts, owned and off-limits files, the report you expect, and runnable checks.",
-    "- A lane's summary is a claim; its diff and check output are the evidence." +
+    "- Subagents start without your context: give an absolute path, one goal, verified facts, quoted user constraints, owned and off-limits files, the report you expect, and runnable checks.",
+    "- A lane's summary is a claim; its diff and check output are the evidence. Read the files before answering low-level questions about delegated work." +
       (has("reviewer") ? " For a non-trivial change, one `reviewer` pass on the final diff is worth it; verify its load-bearing findings yourself." : ""),
     "Load the `fusion` skill before splitting multi-step work.",
   );

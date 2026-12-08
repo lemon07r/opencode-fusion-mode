@@ -25,7 +25,7 @@ export const ROLES = {
   explore: {
     description: "Read-only codebase tracing and mapping with read, glob, and grep; no general shell, so pass other command output as a file path.",
     tier: "medium",
-    steps: 30,
+    steps: 45,
     tools: ["read", "glob", "grep"],
   },
   reviewer: {
@@ -119,14 +119,20 @@ export interface AgentDraft {
 }
 
 /** Applies a role's defaults to an agent draft. User config is merged after plugins, so it still wins. */
-export function applyRole(agent: AgentDraft, role: RoleName, options: FusionOptions, prompt: string): void {
+export function applyRole(
+  agent: AgentDraft,
+  role: RoleName,
+  options: FusionOptions,
+  prompt: string,
+  modelOverride?: ModelRef,
+): void {
   agent.description = ROLES[role].description;
   agent.mode = "subagent";
   agent.system = READ_ONLY_ROLES.includes(role) && options.readOnlyCommands.length > 0
     ? `${prompt}\n\nException to the no-shell rule above: you may run only these shell commands: ${options.readOnlyCommands.map((pattern) => `\`${pattern}\``).join(", ")}. Anything else is denied; don't chain other commands.`
     : prompt;
   agent.steps = options.roles[role]?.steps ?? ROLES[role].steps;
-  const model = roleModel(role, options);
+  const model = modelOverride ?? roleModel(role, options);
   if (model) agent.model = { ...model };
   agent.permissions = [...(agent.permissions ?? []), ...rolePermissions(role, options)];
 }

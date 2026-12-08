@@ -5,6 +5,13 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import plugin, { readSkill, SKILL_ID } from "../src/index.ts";
 import { leadGuidance } from "../src/guidance.ts";
+import {
+  effectiveRoleModel,
+  emptyOverrides,
+  parseFusionModelArgs,
+  resolveModelInput,
+  runFusionModelCommand,
+} from "../src/model-command.ts";
 import { parseModel, readOptions } from "../src/options.ts";
 import { applyRole, loadPrompt, ROLE_NAMES, rolePermissions, type AgentDraft } from "../src/roles.ts";
 import { reroleTrailingPrefill } from "../src/step-cap.ts";
@@ -309,4 +316,173 @@ test("published files contain nothing machine- or person-specific", () => {
     });
   const files = ["src", "prompts", "skills"].flatMap((dir) => walk(join(ROOT, dir))).concat(["index.ts", "README.md", "CHANGELOG.md", "package.json"].map((name) => join(ROOT, name)));
   for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), banned, file);
+});
+
+test("explore default step cap is 45 and readOnlySkills wildcard preserves fusion denial", () => {
+  const agent: AgentDraft = {};
+  applyRole(agent, "explore", opts({ readOnlySkills: ["*"] }), "prompt");
+  assert.equal(agent.steps, 45);
+  const perms = agent.permissions ?? [];
+  const allowAllSkills = perms.findIndex((p) => p.action === "skill" && p.resource === "*" && p.effect === "allow");
+  const denyFusion = perms.findIndex((p) => p.action === "skill" && p.resource === "fusion" && p.effect === "deny");
+  assert.ok(allowAllSkills >= 0);
+  assert.ok(denyFusion > allowAllSkills);
+});
+
+test("lead guidance stays compact and includes grounding and quoted constraints", () => {
+  const text = leadGuidance(opts());
+  assert.match(text, /quoted user constraints/);
+  assert.match(text, /Read the files before answering low-level questions about delegated work/);
+  assert.ok(text.split(/\s+/).length <= 275, `guidance too long: ${text.split(/\s+/).length} words`);
+});
+
+test("fusion-model command parses show, set, shorthand set, reset, and --save", () => {
+  const active = ["sidekick", "explore"] as const;
+  assert.deepEqual(parseFusionModelArgs("", active), { action: "show" });
+  assert.deepEqual(parseFusionModelArgs("show", active), { action: "show" });
+  assert.deepEqual(parseFusionModelArgs("sidekick gpt-6.2-sol#high", active), {
+    action: "set",
+    target: "sidekick",
+    model: "gpt-6.2-sol#high",
+    save: false,
+  });
+  assert.deepEqual(parseFusionModelArgs("set medium claude-haiku-5-5#medium --save", active), {
+    action: "set",
+    target: "medium",
+    model: "claude-haiku-5-5#medium",
+    save: true,
+  });
+  assert.deepEqual(parseFusionModelArgs("reset sidekick", active), { action: "reset", target: "sidekick" });
+  assert.throws(() => parseFusionModelArgs("bogus gpt-6.2-sol", active), /Unknown target/);
+});
+
+test("resolveModelInput resolves short IDs uniquely and rejects unknown or ambiguous ones", () => {
+  const catalog = [
+    { providerID: "cliproxy", id: "gpt-6.2-sol", variants: [{ id: "medium" }, { id: "high" }] },
+    { providerID: "openai", id: "shared-model" },
+    { providerID: "azure", id: "shared-model" },
+  ];
+  assert.deepEqual(resolveModelInput("gpt-6.2-sol#high", catalog), {
+    providerID: "cliproxy",
+    id: "gpt-6.2-sol",
+    variant: "high",
+  });
+  assert.throws(() => resolveModelInput("gpt-6.2-sol#bogus", catalog), /not valid/);
+  assert.throws(() => resolveModelInput("shared-model", catalog), /multiple providers/);
+  assert.throws(() => resolveModelInput("missing-model", catalog), /not found/);
+});
+
+test("runFusionModelCommand applies tier/role overrides with precedence, reloads agents, and resets", async () => {
+  const options = opts({ models: { light: "p/haiku#low", medium: "p/sonnet#medium" } });
+  const overrides = emptyOverrides();
+  const stored = new Map<string, unknown>();
+  let reloads = 0;
+  let persisted: string | undefined;
+  const deps = {
+    options,
+    overrides,
+    storage: {
+      get: async (k: string) => stored.get(k),
+      set: async (k: string, v: unknown) => {
+        stored.set(k, v);
+      },
+    },
+    listModels: async () => [
+      { providerID: "p", id: "haiku", variants: [{ id: "low" }, { id: "medium" }] },
+      { providerID: "p", id: "sonnet", variants: [{ id: "medium" }, { id: "high" }] },
+      { providerID: "p", id: "opus", variants: [{ id: "high" }] },
+    ],
+    reloadAgents: async () => {
+      reloads++;
+    },
+    persist: async (target: string, model: { providerID: string; id: string; variant?: string }) => {
+      persisted = `${target}=${model.providerID}/${model.id}#${model.variant ?? ""}`;
+      return "persisted";
+    },
+  };
+
+  await runFusionModelCommand("medium opus#high", deps);
+  assert.equal(reloads, 1);
+  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "opus");
+  assert.equal(effectiveRoleModel("explore", options, overrides).source, "tier-override");
+
+  const setRoleOut = await runFusionModelCommand("sidekick sonnet#high --save", deps);
+  assert.match(setRoleOut, /Set Fusion sidekick -> p\/sonnet#high/);
+  assert.equal(persisted, "sidekick=p/sonnet#high");
+  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "sonnet");
+  assert.equal(effectiveRoleModel("explore", options, overrides).model?.id, "opus");
+
+  await runFusionModelCommand("reset sidekick", deps);
+  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "opus");
+
+  await runFusionModelCommand("reset", deps);
+  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "sonnet");
+  assert.equal(reloads, 4);
+});
+
+test("plugin registers fusion-model command, unwraps ModelListOutput.data, and reloads agents", async () => {
+  const agents = new Map<string, AgentDraft>();
+  const transforms: Array<(editor: { update: (id: string, cb: (a: AgentDraft) => void) => void }) => void> = [];
+  const commands: Array<{ name: string; execute: (input: { sessionID: string; prompt: { text: string }; delivery: string }) => Promise<void> }> = [];
+  let reloads = 0;
+  const runTransforms = () => {
+    agents.clear();
+    for (const fn of transforms) {
+      fn({
+        update: (id, cb) => {
+          const draft: AgentDraft = {};
+          cb(draft);
+          agents.set(id, draft);
+        },
+      });
+    }
+  };
+  const mockCtx = {
+    options: { models: { medium: "cliproxy/gpt-6.2-sol#high" } },
+    agent: {
+      transform: async (fn: (editor: { update: (id: string, cb: (a: AgentDraft) => void) => void }) => void) => {
+        transforms.push(fn);
+        runTransforms();
+      },
+      reload: async () => {
+        reloads++;
+        runTransforms();
+      },
+    },
+    skill: { transform: async () => {} },
+    command: {
+      transform: async (fn: (editor: { add: (def: { name: string; execute: (input: { sessionID: string; prompt: { text: string }; delivery: string }) => Promise<void> }) => void }) => void) => {
+        fn({ add: (def) => commands.push(def) });
+      },
+    },
+    model: {
+      list: async () => ({
+        location: { directory: "/tmp" },
+        data: [
+          { providerID: "cliproxy", id: "gpt-6.2-sol", enabled: true, variants: [{ id: "high" }] },
+          { providerID: "cliproxy", id: "claude-sonnet-5-5", enabled: true, variants: [{ id: "high" }] },
+          { providerID: "cliproxy", id: "disabled-model", enabled: false, variants: [] },
+        ],
+      }),
+    },
+    session: { hook: async () => {}, get: async () => ({}) },
+  };
+  await plugin.setup(mockCtx as unknown as Parameters<typeof plugin.setup>[0]);
+  const cmd = commands.find((c) => c.name === "fusion-model");
+  assert.ok(cmd);
+  await assert.rejects(
+    () => cmd.execute({ sessionID: "s1", prompt: { text: "sidekick claude-sonnet-5-5#high" }, delivery: "steer" }),
+    /Set Fusion sidekick -> cliproxy\/claude-sonnet-5-5#high/,
+  );
+  assert.equal(reloads, 1);
+  assert.equal(agents.get("sidekick")?.model?.id, "claude-sonnet-5-5");
+  await assert.rejects(
+    () => cmd.execute({ sessionID: "s1", prompt: { text: "reset sidekick" }, delivery: "steer" }),
+    /Cleared Fusion override for sidekick/,
+  );
+  assert.equal(agents.get("sidekick")?.model?.id, "gpt-6.2-sol");
+  await assert.rejects(
+    () => cmd.execute({ sessionID: "s1", prompt: { text: "sidekick disabled-model" }, delivery: "steer" }),
+    /not found/,
+  );
 });
