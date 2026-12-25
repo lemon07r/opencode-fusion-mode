@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- `cascade`: restore the broader review trigger. The lead again asks for a review of any change that is large, risky, or has requirements its checks do not cover, which is the wording that was benchmarked.
+
 ## 0.3.0
 
 - Add the `strategy` option. `delegate` (default) keeps handing decided builds to the sidekick. `cascade` has the lead build in its own warm context, with one bounded review for large or risky changes and the sidekick for parallel or stuck work. It suits setups where the lanes cost as much as the lead.

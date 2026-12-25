@@ -23,7 +23,7 @@ function strategyLines(options: FusionOptions, has: (role: RoleName) => boolean)
       lines.push("- `sidekick` is a second strong engineer. Use it for a self-contained part that can run while you work on another, or when you are stuck: after two failed fixes for the same problem, hand it the evidence and what you ruled out.");
     }
     if (has("reviewer")) {
-      lines.push(`- When a change is large or risky and your own checks can't confirm it, run ${REVIEW} Skip it otherwise; it is the most expensive step here.`);
+      lines.push(`- Before you report a change that is large, risky, or has requirements your checks don't cover, run ${REVIEW} Skip it for small or fully tested changes.`);
     }
     return lines;
   }
