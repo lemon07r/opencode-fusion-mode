@@ -3,6 +3,14 @@ import { isAbsolute, join, resolve } from "node:path";
 
 export type Tier = "light" | "medium";
 
+/**
+ * How the lead splits work. `delegate`: hand decided builds to the sidekick; pays off when the lanes cost less than
+ * the lead. `cascade`: the lead builds in its own warm context, one bounded review checks the result, and other lanes
+ * are for parallel or stuck work; pays off when the lanes cost as much as the lead or more.
+ */
+export type Strategy = "delegate" | "cascade";
+export const STRATEGIES: readonly Strategy[] = ["delegate", "cascade"];
+
 export interface ModelRef {
   providerID: string;
   id: string;
@@ -16,6 +24,7 @@ export interface RoleOptions {
 }
 
 export interface FusionOptions {
+  strategy: Strategy;
   models: Partial<Record<Tier, ModelRef>>;
   roles: Record<string, RoleOptions>;
   leadAgents: string[];
@@ -103,10 +112,13 @@ export function readOptions(raw: unknown, knownRoles: readonly string[]): Fusion
     scratchDir = resolve(expanded);
   }
 
+  const strategy = input.strategy ?? "delegate";
+  if (!STRATEGIES.includes(strategy as Strategy)) throw new Error(`strategy must be ${STRATEGIES.join(" or ")}`);
+
   if (input.stepCapFix !== undefined && typeof input.stepCapFix !== "boolean") throw new Error("stepCapFix must be true or false");
 
   return {
-    models, roles, leadAgents, scratchDir,
+    strategy: strategy as Strategy, models, roles, leadAgents, scratchDir,
     readOnlyCommands: stringList(input.readOnlyCommands, "readOnlyCommands"),
     readOnlySkills: stringList(input.readOnlySkills, "readOnlySkills"),
     stepCapFix: input.stepCapFix !== false,

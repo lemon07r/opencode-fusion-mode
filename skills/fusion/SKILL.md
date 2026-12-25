@@ -1,68 +1,58 @@
 ---
 name: fusion
-description: Procedure for splitting work across Fusion lanes - writing delegation contracts, reviewing results, concurrency, escalation, and recovery. Load before splitting multi-step work.
+description: Procedure for splitting work across Fusion lanes - writing briefs, running lanes concurrently, reviewing results, and recovering blocked ones. Load before running several lanes at once or when a lane comes back blocked.
 ---
 
 # Fusion
 
-The lead (your session's agent) owns intent, planning, judgment, and review. One persistent `sidekick` per workstream implements decided work; read-only and light lanes take bounded work.
+Your Fusion guidance says who builds by default and which lanes exist. This covers how to brief, run, and recover them.
 
-## Lanes
+## Is a lane worth it?
 
-- **Medium:** `sidekick` (decided implementation, integration, concrete-failure debugging), `explore` (read-only code tracing), `reviewer` (one fresh-context review of the final diff), `scout` (external docs and upstream research).
-- **Light:** `general` (bounded routine multi-step work), `worker` (mechanical edits, renames, docs, narrow tests), `verifier` (builds, tests, linters, reproductions; shell but no edits).
+A lane starts cold and pays again for context you already hold. It earns that back when it runs in parallel with other work, keeps bulky output out of your context, costs less than you do for the same work, or brings fresh eyes. Otherwise do the work yourself.
 
-Lanes can be disabled; use only those your Fusion guidance names, and do that lane's work yourself or in the nearest available lane otherwise.
+Settle the consequential choices first. Lanes carry out what you wrote, so an unverified assumption in a brief costs a whole round. Don't start a lane on preliminaries while you are still designing.
 
-`explore`, `reviewer`, and `scout` have no general shell; they can run only the commands your Fusion guidance lists, if any. When they need other command output, run the command yourself and pass the saved file (for a review, write `git diff <range>` to a file in the scratch directory from your Fusion guidance). Read-only work that needs many commands can go to `sidekick` with "no edits" in the contract. Don't move analysis to a light lane because it needs a shell.
+## Briefs
 
-Each lane has a step limit. Give each contract one deliverable that fits, and split large sweeps.
-
-## The delegation contract
-
-Subagents start without your conversation. Specify the work rather than describe it: settle interfaces, consequential choices, and hypotheses before dispatch (pass settled edits as exact paths + short fenced snippets, and verification as verbatim commands + done criteria). Keep tightly coupled interactive rendered-UI build-and-inspect loops on the lead.
+Include what applies, and skip what a resumed lane already knows:
 
 ```text
 Repo: <absolute path>
-Goal: <one sentence, one deliverable>
-Verbatim constraints: <exact user requirements, negative rules, formats, or error strings — quote rather than paraphrase>
-Already known: <verified facts, symbols, files, decisions; running servers or jobs to reuse>
-Scope: <files or directories it owns>
-Leave alone: <files owned elsewhere, configuration, generated output>
-Return: <exact fields>, at most <N> bullets, each with path:line
-Re-plan / BLOCKED if: <ambiguities or concrete signs your assumptions broke>
-Validation: <exact commands, or none>
+Goal: <one deliverable, and why>
+User constraints: <quoted, including what not to do>
+Known: <verified facts, decisions, files holding data you derived, running servers to reuse; mark assumptions>
+Scope: <files it owns, plus callers and tests the checks will touch>
+Leave alone: <files another lane owns, generated output>
+Checks: <exact commands, the narrowest that cover the change>
 ```
 
-- Lane prompts already require a `RESULT:` first line and a step-budget report, so contracts needn't repeat them.
-- Mark anything in "Already known" you haven't checked as an assumption; lanes treat the rest as settled.
-- For a single `sidekick` running repo-wide checks (`tsc`, lint, test suites), include affected callers, barrel exports, shared types, and test doubles in `Scope`. For concurrent edit lanes, assign scoped per-lane checks and run repo-wide builds once on join.
-- Pass lead-derived data as files rather than asking a lane to re-derive it, and include runtime-state reuse/keep-alive instructions for any running server or job.
-- For shared/prod database work, use two handoffs: let the lane fetch the schema first, then author the exact query yourself; stop on any schema surprise.
-- Ask for `path:line` evidence, not pasted code or full logs.
+- Give a settled interface or tricky edit as a short snippet with its location; use prose for the reasons and edge cases.
+- Name the design decisions you want back rather than leaving alternatives for the lane to pick.
+- Pass results you already derived as files or values to use, not as something to recompute.
+- For queries on shared or production data, have the lane fetch the schema, then write the exact query yourself.
+- Work judged by how it renders stays with whoever can see it.
 
-## Reviewing results
+Lane prompts already cover the `RESULT:` line, evidence format, and step limits. Each lane has a step limit, so split large sweeps.
 
-- A lane's prose is a claim; the diff and check output are the evidence. Take a verdict on every diff at every landing point (accept, send one consolidated rework batch on the same session, or take back — never dribble small rework). Re-run the full affected suite after a fix batch.
-- Don't rerun checks a lane passed unless the evidence is missing or looks wrong, or the inputs changed.
-- Treat root-cause claims without a shown failing path, and delegated analysis in general, as hypotheses: check the load-bearing parts yourself before stating them as fact.
-- Read the actual files before answering low-level user questions about delegated work.
+## Running lanes
 
-## Concurrency and ownership
+- One writer per file. Two or three file-disjoint edit lanes is usually plenty; run repository-wide builds once, after they join.
+- `subagent` runs in the background and wakes you when it finishes. Do independent work or end your turn; don't poll, and don't assume a result before it arrives.
+- Resume the same lane by session ID for follow-ups. Calling a lane that is still running steers it, and one report still arrives.
+- When the user writes while a lane runs, decide first whether it changes the lane's work, and steer the lane if so.
+- After compaction, check which lanes finished and what is on disk before starting anything.
 
-- One writer per file across active lanes.
-- A few concurrent read-only lanes, or two or three file-disjoint edit lanes, is usually plenty; heavy builds or test suites are best run one lane at a time.
-- `subagent` runs in the background and wakes you automatically when it finishes. Keep one active handoff per workstream rather than spawning speculative parallel warm-up lanes while still designing; never assume a background lane finished until its completion report arrives.
-- Bound long background shell commands with `timeout <secs>` before yielding a turn to wait on them.
-- Delegation hands over ownership: don't edit inside a running lane's scope, and don't redo its work afterwards.
-- Resume the same sidekick by session ID for follow-ups; it keeps its context.
-- To redirect a lane still running in the background (a changed requirement, or a user message that affects its work), triage the message first: answer directly if you can, or call `subagent` with its session ID and the new instructions to steer the current run (a single report still arrives, so don't start a second lane). Never park a promised user reply behind a blocking wait; unblock an urgent user directly and move slow validation off the critical path.
-- After compaction or a resumed session, check which lanes already finished and what is on disk before relaunching anything.
+## Reviewing
 
-## Escalation and recovery
+- Read the whole diff, then send one consolidated correction to the same session.
+- Trust checks a lane reports with output, unless the inputs changed or something looks wrong.
+- Ranked causes and unproven root causes are hypotheses until the failing path is shown to run.
+- Give a reviewer the request and the diff, not your opinion of the code; being told code is safe hides bugs. One reviewer is enough: more add false positives.
 
-- **BLOCKED on ambiguity:** decide, then resume the same session with the decision.
-- **Escalate:** move from a light lane to `explore` or `sidekick` when the work needs real tracing or implementation. Take work back if the sidekick is BLOCKED twice or the task turns judgment-heavy.
-- **Disagreement:** verify the disputed fact yourself. Use one reviewer, not a panel: extra reviewers tend to add false positives rather than defects. Don't tell the reviewer code is already audited or safe; that framing hides real bugs.
-- **Retries:** after one scoped retry, re-scope or take the work back. Transient upstream errors usually clear on one retry with fewer lanes running; authentication and quota errors don't.
-- **Fallback:** do trivial lookups or emergency repairs yourself when no lane is usable.
+## Recovering
+
+- **Blocked on a decision:** decide, then resume the same session.
+- **Blocked twice, or going in circles:** take the work back, or hand it to a stronger lane with the evidence.
+- **Lanes disagree:** check the disputed fact yourself.
+- **Upstream errors:** retry once with fewer lanes running. Authentication and quota errors don't clear on retry.

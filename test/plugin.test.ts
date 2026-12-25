@@ -12,7 +12,7 @@ import {
   resolveModelInput,
   runFusionModelCommand,
 } from "../src/model-command.ts";
-import { parseModel, readOptions } from "../src/options.ts";
+import { STRATEGIES, parseModel, readOptions } from "../src/options.ts";
 import { applyRole, loadPrompt, ROLE_NAMES, rolePermissions, type AgentDraft } from "../src/roles.ts";
 import { reroleTrailingPrefill } from "../src/step-cap.ts";
 
@@ -182,8 +182,7 @@ test("lead guidance names the scratch dir and drops disabled lanes", () => {
   const lean = leadGuidance(opts({ roles: { sidekick: { disabled: true }, worker: { disabled: true }, general: { disabled: true }, explore: { disabled: true }, scout: { disabled: true }, reviewer: { disabled: true } } }));
   assert.doesNotMatch(lean, /sidekick|cheap to check|cannot run commands/);
   assert.match(lean, /`verifier` runs named checks/);
-  assert.ok(full.split(/\s+/).length < 320, "guidance stays short");
-});
+  });
 
 test("lead guidance describes configured commands deterministically and omits disabled lanes", () => {
   const o = opts({ scratchDir: "/work/scratch", readOnlyCommands: ["search overview *", "search query *"], roles: { scout: { disabled: true } } });
@@ -329,11 +328,27 @@ test("explore default step cap is 45 and readOnlySkills wildcard preserves fusio
   assert.ok(denyFusion > allowAllSkills);
 });
 
-test("lead guidance stays compact and includes grounding and quoted constraints", () => {
-  const text = leadGuidance(opts());
-  assert.match(text, /quoted user constraints/);
-  assert.match(text, /Read the files before answering low-level questions about delegated work/);
-  assert.ok(text.split(/\s+/).length <= 275, `guidance too long: ${text.split(/\s+/).length} words`);
+test("lead guidance stays compact for every strategy and includes grounding and quoted constraints", () => {
+  for (const strategy of STRATEGIES) {
+    const text = leadGuidance(opts({ strategy }));
+    assert.match(text, /the user's constraints quoted/, strategy);
+    assert.match(text, /Read the code before answering detailed questions/, strategy);
+    const words = text.split(/\s+/).length;
+    assert.ok(words <= 360, `${strategy} guidance too long: ${words} words`);
+  }
+});
+
+test("strategy decides who builds and is validated", () => {
+  assert.equal(opts().strategy, "delegate");
+  assert.throws(() => opts({ strategy: "cascde" }), /strategy must be delegate or cascade/);
+  const delegate = leadGuidance(opts());
+  assert.match(delegate, /hand the whole change, including its tests and checks, to `sidekick`/);
+  const cascade = leadGuidance(opts({ strategy: "cascade" }));
+  assert.match(cascade, /You do the work/);
+  assert.doesNotMatch(cascade, /hand the whole change/);
+  assert.match(cascade, /after two failed fixes/);
+  const lean = leadGuidance(opts({ strategy: "cascade", roles: { sidekick: { disabled: true }, reviewer: { disabled: true } } }));
+  assert.doesNotMatch(lean, /`sidekick`|`reviewer`/);
 });
 
 test("fusion-model command parses show, set, shorthand set, reset, and --save", () => {

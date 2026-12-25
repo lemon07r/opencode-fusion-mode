@@ -1,8 +1,6 @@
 # opencode-fusion-mode
 
-Fusion mode for [OpenCode 2](https://opencode.ai). Your session's agent becomes the **lead**: it keeps intent, planning, judgment, and review. A persistent **sidekick** implements decided work, and smaller **lanes** take bounded reading, research, edits, and checks. Each lane can run on a cheaper or faster model tier than the lead.
-
-The lead's context stays focused on decisions, and routine work moves to models that cost less.
+Fusion mode for [OpenCode 2](https://opencode.ai). Your session's agent becomes the **lead**: it keeps intent, planning, judgment, and review. A persistent **sidekick** implements decided work, and smaller **lanes** take bounded reading, research, edits, and checks. Each lane can run on a different model tier than the lead.
 
 ## Quick start
 
@@ -57,8 +55,8 @@ Models use OpenCode's `provider/model#variant` form. Run `opencode models` to se
 ## What the plugin adds
 
 - **The lanes above**, as subagents with short prompts, permissions, and step limits.
-- **Lead guidance**: a short system section (about 250 words) for top-level `build` and `plan` sessions. It covers what the lead keeps, when to hand a build to the sidekick, how to write a contract, and that a lane's summary is a claim to check. Subagents never see it. The text depends only on your options, so it stays in the prompt cache. Session generation requests (`session.generate`, used by plugins that ask questions about the live session, such as cache-reusing compaction) get the same section, so they reuse that cache too.
-- **A `fusion` skill** with the full procedure: contracts, reviewing results, concurrency, escalation, and recovery. The lead loads it only when it splits multi-step work.
+- **Lead guidance**: a short system section (about 340 words) for top-level `build` and `plan` sessions. It covers who builds, when a lane is worth its cost, what to put in a brief, and that a lane's report is a claim to check. The [strategy](#choosing-a-strategy) sets who builds. Subagents never see it. The text depends only on your options, so it stays in the prompt cache. Session generation requests (`session.generate`, used by plugins that ask questions about the live session, such as cache-reusing compaction) get the same section, so they reuse that cache too.
+- **A `fusion` skill** with the details: briefs, running lanes at once, reviewing results, and recovery. The lead loads it only when it needs them.
 - **`/fusion-model` command**: inspect or override tier (`light`, `medium`) and role (`sidekick`, `explore`, `reviewer`, `scout`, `general`, `worker`, `verifier`) models directly inside OpenCode without editing config files or spending LLM tokens (`/fusion-model show`, `/fusion-model sidekick <model[#variant]> [--save]`, `/fusion-model reset [target]`).
 - **A step-limit fix.** When an agent reaches its `steps` limit, OpenCode ends the request with an assistant message asking for a summary. Gemini and current Claude models reject that with a 400 error, so the lane fails and its work is lost. The plugin moves that message to the user role, so the lane returns its summary instead.
 
@@ -68,6 +66,9 @@ Models use OpenCode's `provider/model#variant` form. Run `opencode models` to se
 {
   "package": "opencode-fusion-mode",
   "options": {
+    // Who builds: "delegate" (default) or "cascade". See "Choosing a strategy".
+    "strategy": "delegate",
+
     // Tier models. Unset tiers inherit the lead's model.
     "models": { "medium": "provider/model#variant", "light": "provider/model" },
 
@@ -97,6 +98,19 @@ Models use OpenCode's `provider/model#variant` form. Run `opencode models` to se
 ```
 
 A disabled role is not added. For `general` and `explore`, disabling leaves OpenCode's built-in agent unchanged. Unknown tiers or role names are errors, so a typo doesn't silently do nothing.
+
+### Choosing a strategy
+
+Every lane starts with a cold context and reads files the lead may already have read. Whether that pays off depends mostly on what the lane costs compared with the lead.
+
+| Strategy | Who builds | Use it when |
+| --- | --- | --- |
+| `delegate` (default) | The lead settles the design, then hands the whole change to the sidekick and reviews the diff. | The lanes cost clearly less per token than the lead. |
+| `cascade` | The lead builds in its own warm context. A single bounded review checks large or risky changes, and the sidekick takes parallel parts or problems the lead is stuck on. | The lanes cost as much as the lead or more, or you want the fewest tokens. |
+
+In a small benchmark with a lead at $4/$20 per million tokens (input/output) and a sidekick and reviewer at $8/$40, both strategies and no fusion at all passed the same hidden checks on three coding tasks. On the feature task, delegating the build cost about 35-60% more and took about 75% longer than no fusion, while `cascade` cost about 10% more. A review by the more expensive lane added about $0.40-0.50 to a run. Expect different results with cheaper lanes or longer tasks.
+
+Both strategies use the same lanes, permissions, and skill; only the lead guidance differs.
 
 ### Read-only command and skill access
 
@@ -159,8 +173,9 @@ OpenCode's own `commands` config can launch a lane directly:
 
 ## How to get the most out of it
 
-- **Pick tiers by how cheaply a wrong answer is caught.** The sidekick and reviewer need a capable model. Light lanes only get work whose result is quick to check, such as an edit that applies or a command that passes.
+- **Pick tiers by how cheaply a wrong answer is caught.** The sidekick and reviewer need a capable model, and the reviewer gains most from one made by a different vendor than the lead's. Light lanes only get work whose result is quick to check, such as an edit that applies or a command that passes.
 - **Keep the lead strong.** Planning, judgment, and review stay with it, and the guidance tells it to check delegated analysis rather than repeat it.
+- **Match the strategy to your prices.** Delegating to a lane that costs as much as the lead usually adds cost, because the lane has to rebuild context.
 - **Resume the sidekick.** The guidance asks the lead to reuse one sidekick per workstream by session ID, which keeps that lane's context and cache warm.
 
 ## Compatibility
@@ -190,7 +205,7 @@ The Release workflow checks that the tag matches `package.json`, runs the checks
 
 ## Credits
 
-The lane design draws on the Fusion mode in [shariq-pi-extensions](https://github.com/shariqriazz/shariq-pi-extensions) for the Pi coding agent.
+The lane design draws on the Fusion mode in [shariq-pi-extensions](https://github.com/shariqriazz/shariq-pi-extensions) for the Pi coding agent. The `cascade` strategy follows the draft, judge, and repair pattern used by other coding agents.
 
 ## License
 

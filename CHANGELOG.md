@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Add the `strategy` option. `delegate` (default) keeps handing decided builds to the sidekick. `cascade` has the lead build in its own warm context, with one bounded review for large or risky changes and the sidekick for parallel or stuck work. It suits setups where the lanes cost as much as the lead.
+- Loosen the sidekick's scope rule. It may make small edits just outside its files when finishing needs them, and it reports `COMPLETE` with notes for failures that were there before or that depend on something external. About 20% of recorded sidekick reports were `BLOCKED`, many on nearly finished work.
+- The `reviewer` first matches each requirement in the request to code or a check, then looks for defects, and stops once it has enough evidence.
+- Shorten the `fusion` skill from about 970 to 590 words and rewrite the lead guidance around when a lane is worth its cold start.
+
 ## 0.2.0
 
 - Add `/fusion-model` command for zero-LLM runtime tier and role model switching (`show`, `[set] <tier|role> <model[#variant]> [--save]`, `reset [tier|role]`), persisted in plugin storage with immediate `agent.reload()`.
