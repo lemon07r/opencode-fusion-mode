@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- `reviewer`: read requirements literally, look beyond the diff for missed items when the request asks for all of something, compare new tests with the request, and end with a `Not verified:` list. In 22 paired reviews of prepared changes with Sonnet 5.6 medium, it found 17 of 21 deliberately unfixed bugs (14 of 21 before) on "find every bug" requests and the same 5 of 6 defects on spec work. It cost the same on spec work and more on "find every bug" requests, where it reads more.
+
 ## 0.3.1
 
 - `cascade`: restore the broader review trigger. The lead again asks for a review of any change that is large, risky, or has requirements its checks do not cover, which is the wording that was benchmarked.
