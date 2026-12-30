@@ -348,6 +348,7 @@ test("review strategy adds only the reviewer unless another lane is asked for", 
   assert.ok(text.split(/\s+/).length <= 270, "a lone reviewer needs little guidance");
   const extra = opts({ strategy: "review", roles: { scout: { disabled: false } } });
   assert.deepEqual(enabledRoles(extra), ["reviewer", "scout"]);
+  assert.throws(() => opts({ strategy: "review", roles: { reviewer: { disabled: true } } }), /needs the reviewer/);
   assert.match(leadGuidance(extra), /Also available, when it saves you work: `scout`/);
 });
 

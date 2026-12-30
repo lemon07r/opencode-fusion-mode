@@ -56,7 +56,7 @@ function reviewGuidance(options: FusionOptions, roles: RoleName[]): string {
 export function leadGuidance(options: FusionOptions): string {
   const roles = enabledRoles(options);
   const has = (role: RoleName) => roles.includes(role);
-  if (options.strategy === "review" && has("reviewer")) return reviewGuidance(options, roles);
+  if (options.strategy === "review") return reviewGuidance(options, roles);
   const lines = [
     "# Fusion mode",
     "You are the lead: you own the result and everything the user sees. Subagent lanes are there when they help; use them without being asked.",

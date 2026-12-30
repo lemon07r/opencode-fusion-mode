@@ -116,6 +116,8 @@ export function readOptions(raw: unknown, knownRoles: readonly string[]): Fusion
   const strategy = input.strategy ?? "delegate";
   if (!STRATEGIES.includes(strategy as Strategy)) throw new Error(`strategy must be one of ${STRATEGIES.join(", ")}`);
 
+  if (strategy === "review" && roles.reviewer?.disabled) throw new Error("strategy \"review\" needs the reviewer; to work without helpers, remove the plugin");
+
   if (input.stepCapFix !== undefined && typeof input.stepCapFix !== "boolean") throw new Error("stepCapFix must be true or false");
 
   return {

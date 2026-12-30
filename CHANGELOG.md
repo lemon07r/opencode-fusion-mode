@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- `reviewer`: a plan can be reviewed without a diff. The reviewer prompt, including its rule for plans, is the same for every strategy.
+- `review` with the reviewer disabled is now an error. It used to fall back to the `delegate` guidance.
+
 ## 0.4.0
 
 - Add the `review` strategy: the lead does all the work and only the `reviewer` lane is added, with about 250 words of guidance and no skill. It checks large or risky changes, and plans for long or costly work. Other lanes can be turned on with `"disabled": false`. In a private benchmark with a strong lead, `cascade` called no helper on builds of 400 to 850 lines, while `review` got them all reviewed. Ten reviews in that benchmark led to 43 confirmed fixes and one clearly wrong finding. Given only the request and a flawed real plan, fresh reviewers caught an unrequested step in 5 to 7 of 8 tries and a missing part in 2 to 5; the lead caught neither in 8. Handing a 2,400-line build to a sidekick scored worse than the lead or the sidekick's model alone.
