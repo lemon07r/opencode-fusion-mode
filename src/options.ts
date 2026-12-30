@@ -6,10 +6,11 @@ export type Tier = "light" | "medium";
 /**
  * How the lead splits work. `delegate`: hand decided builds to the sidekick; pays off when the lanes cost less than
  * the lead. `cascade`: the lead builds in its own warm context, one bounded review checks the result, and other lanes
- * are for parallel or stuck work; pays off when the lanes cost as much as the lead or more.
+ * are for parallel or stuck work; pays off when the lanes cost as much as the lead or more. `review`: the lead does
+ * everything itself and only the reviewer is added, for changes that deserve a second pair of eyes.
  */
-export type Strategy = "delegate" | "cascade";
-export const STRATEGIES: readonly Strategy[] = ["delegate", "cascade"];
+export type Strategy = "delegate" | "cascade" | "review";
+export const STRATEGIES: readonly Strategy[] = ["delegate", "cascade", "review"];
 
 export interface ModelRef {
   providerID: string;
@@ -113,7 +114,7 @@ export function readOptions(raw: unknown, knownRoles: readonly string[]): Fusion
   }
 
   const strategy = input.strategy ?? "delegate";
-  if (!STRATEGIES.includes(strategy as Strategy)) throw new Error(`strategy must be ${STRATEGIES.join(" or ")}`);
+  if (!STRATEGIES.includes(strategy as Strategy)) throw new Error(`strategy must be one of ${STRATEGIES.join(", ")}`);
 
   if (input.stepCapFix !== undefined && typeof input.stepCapFix !== "boolean") throw new Error("stepCapFix must be true or false");
 

@@ -104,8 +104,10 @@ export function roleModel(role: RoleName, options: FusionOptions): ModelRef | un
   return options.roles[role]?.model ?? options.models[ROLES[role].tier];
 }
 
+/** With the `review` strategy, lanes other than the reviewer are added only when `disabled: false` asks for them. */
 export function enabledRoles(options: FusionOptions): RoleName[] {
-  return ROLE_NAMES.filter((role) => options.roles[role]?.disabled !== true);
+  const offByDefault = (role: RoleName) => options.strategy === "review" && role !== "reviewer";
+  return ROLE_NAMES.filter((role) => !(options.roles[role]?.disabled ?? offByDefault(role)));
 }
 
 /** Minimal shape of OpenCode's mutable Agent.Info that this plugin writes. */

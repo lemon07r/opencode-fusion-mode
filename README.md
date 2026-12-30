@@ -66,7 +66,7 @@ Models use OpenCode's `provider/model#variant` form. Run `opencode models` to se
 {
   "package": "opencode-fusion-mode",
   "options": {
-    // Who builds: "delegate" (default) or "cascade". See "Choosing a strategy".
+    // "delegate" (default), "cascade" or "review". See "Choosing a strategy".
     "strategy": "delegate",
 
     // Tier models. Unset tiers inherit the lead's model.
@@ -107,10 +107,13 @@ Every lane starts with a cold context and reads files the lead may already have 
 | --- | --- | --- |
 | `delegate` (default) | The lead settles the design, then hands the whole change to the sidekick and reviews the diff. | The lanes cost clearly less per token than the lead. |
 | `cascade` | The lead builds in its own warm context. A single bounded review checks large or risky changes, and the sidekick takes parallel parts or problems the lead is stuck on. | The lanes cost as much as the lead or more, or you want the fewest tokens. |
+| `review` | The lead builds everything. Only the `reviewer` is added, and it checks plans for long or costly work and changes that are large or touch money, access, data, or deployment. | The lead is strong enough to work alone and you want a second model to catch what its own tests miss. |
+
+With `review`, the other lanes are off unless you set `"disabled": false` on them, and the `fusion` skill isn't added.
 
 In a small benchmark with a lead at $4/$20 per million tokens (input/output) and a sidekick and reviewer at $8/$40, both strategies and no fusion at all passed the same hidden checks on three coding tasks. On the feature task, delegating the build cost about 35-60% more and took about 75% longer than no fusion, while `cascade` cost about 10% more. A review by the more expensive lane added about $0.40-0.50 to a run. Expect different results with cheaper lanes or longer tasks.
 
-Both strategies use the same lanes, permissions, and skill; only the lead guidance differs.
+`delegate` and `cascade` use the same lanes, permissions, and skill; only the lead guidance differs.
 
 ### Read-only command and skill access
 

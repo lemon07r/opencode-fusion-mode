@@ -37,10 +37,26 @@ function strategyLines(options: FusionOptions, has: (role: RoleName) => boolean)
   return lines;
 }
 
+/** The `review` strategy: the lead works alone, and one fresh reader checks what matters. */
+function reviewGuidance(options: FusionOptions, roles: RoleName[]): string {
+  const lines = [
+    "# Independent review",
+    "You do the work yourself in this session. `reviewer` is a separate model that reads a plan or a finished change with fresh eyes. It is quick, so use it without being asked.",
+    "- Plans: before long or costly work, such as a project of many steps, a batch of runs, or a migration, have it compare your plan with the user's request, quoted word for word. Ask which steps the user didn't ask for, what the plan misses, and which claims lack evidence. Do this again when the plan changes a lot, because you won't notice these yourself.",
+    "- Changes: run it once before you report a change that is large (roughly 150 or more lines of logic) or that touches money, access, stored data, deployment, or shared systems. Do so even when your tests pass, because tests you wrote share your blind spots. Skip it for small or easily undone changes and for documents.",
+    `- It sees none of this conversation. Save the diff or plan under \`${options.scratchDir}\` and give it that path, the repository path, the user's request and constraints quoted, what you already verified, and where you are least sure.`,
+    "- Its findings are claims. Confirm each one yourself, fix the real defects in one batch, and review again only if the fix was substantial.",
+  ];
+  const lanes = roles.flatMap((role) => (role === "sidekick" ? "`sidekick` implements a self-contained part" : LANE_TEXT[role] ?? []));
+  if (lanes.length > 0) lines.push(`- Also available, when it saves you work: ${list(lanes)}. A lane sees none of this conversation either, and its report is a claim too.`);
+  return lines.join("\n");
+}
+
 /** System text for top-level lead sessions. It depends only on options, so it stays cacheable. */
 export function leadGuidance(options: FusionOptions): string {
   const roles = enabledRoles(options);
   const has = (role: RoleName) => roles.includes(role);
+  if (options.strategy === "review" && has("reviewer")) return reviewGuidance(options, roles);
   const lines = [
     "# Fusion mode",
     "You are the lead: you own the result and everything the user sees. Subagent lanes are there when they help; use them without being asked.",

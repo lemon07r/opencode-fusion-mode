@@ -13,7 +13,7 @@ import {
   runFusionModelCommand,
 } from "../src/model-command.ts";
 import { STRATEGIES, parseModel, readOptions } from "../src/options.ts";
-import { applyRole, loadPrompt, ROLE_NAMES, rolePermissions, type AgentDraft } from "../src/roles.ts";
+import { enabledRoles, applyRole, loadPrompt, ROLE_NAMES, rolePermissions, type AgentDraft } from "../src/roles.ts";
 import { reroleTrailingPrefill } from "../src/step-cap.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -329,7 +329,7 @@ test("explore default step cap is 45 and readOnlySkills wildcard preserves fusio
 });
 
 test("lead guidance stays compact for every strategy and includes grounding and quoted constraints", () => {
-  for (const strategy of STRATEGIES) {
+  for (const strategy of STRATEGIES.filter((name) => name !== "review")) {
     const text = leadGuidance(opts({ strategy }));
     assert.match(text, /the user's constraints quoted/, strategy);
     assert.match(text, /Read the code before answering detailed questions/, strategy);
@@ -338,9 +338,22 @@ test("lead guidance stays compact for every strategy and includes grounding and 
   }
 });
 
+test("review strategy adds only the reviewer unless another lane is asked for", () => {
+  const o = opts({ strategy: "review", roles: { sidekick: { steps: 10 } } });
+  assert.deepEqual(enabledRoles(o), ["reviewer"]);
+  const text = leadGuidance(o);
+  assert.match(text, /even when your tests pass/);
+  assert.doesNotMatch(text, /sidekick|scout|skill|Also available/);
+  assert.match(text, /compare your plan with the user's request/);
+  assert.ok(text.split(/\s+/).length <= 270, "a lone reviewer needs little guidance");
+  const extra = opts({ strategy: "review", roles: { scout: { disabled: false } } });
+  assert.deepEqual(enabledRoles(extra), ["reviewer", "scout"]);
+  assert.match(leadGuidance(extra), /Also available, when it saves you work: `scout`/);
+});
+
 test("strategy decides who builds and is validated", () => {
   assert.equal(opts().strategy, "delegate");
-  assert.throws(() => opts({ strategy: "cascde" }), /strategy must be delegate or cascade/);
+  assert.throws(() => opts({ strategy: "cascde" }), /strategy must be one of delegate, cascade, review/);
   const delegate = leadGuidance(opts());
   assert.match(delegate, /hand the whole change, including its tests and checks, to `sidekick`/);
   const cascade = leadGuidance(opts({ strategy: "cascade" }));

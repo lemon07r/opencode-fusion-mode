@@ -75,7 +75,8 @@ export default {
 
     const skill = readSkill(readFileSync(SKILL_PATH, "utf8"));
     await ctx.skill.transform((editor) => {
-      if (editor.get(SKILL_ID)) return;
+      // The skill is about splitting work across lanes, which the `review` strategy doesn't do.
+      if (options.strategy === "review" || editor.get(SKILL_ID)) return;
       // Skill.Info uses branded strings; these values are fixed and valid.
       editor.add({ id: SKILL_ID, name: "Fusion", description: skill.description, path: SKILL_PATH, content: skill.content } as Parameters<typeof editor.add>[0]);
     });

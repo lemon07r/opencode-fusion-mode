@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Add the `review` strategy: the lead does all the work and only the `reviewer` lane is added, with about 250 words of guidance and no skill. It checks large or risky changes, and plans for long or costly work. Other lanes can be turned on with `"disabled": false`. In a private benchmark with a strong lead, `cascade` called no helper on builds of 400 to 850 lines, while `review` got them all reviewed. Ten reviews in that benchmark led to 43 confirmed fixes and one clearly wrong finding. Given only the request and a flawed real plan, fresh reviewers caught an unrequested step in 5 to 7 of 8 tries and a missing part in 2 to 5; the lead caught neither in 8. Handing a 2,400-line build to a sidekick scored worse than the lead or the sidekick's model alone.
+
 ## 0.3.2
 
 - `reviewer`: read requirements literally, look beyond the diff for missed items when the request asks for all of something, compare new tests with the request, and end with a `Not verified:` list. In 22 paired reviews of prepared changes with Sonnet 5.6 medium, it found 17 of 21 deliberately unfixed bugs (14 of 21 before) on "find every bug" requests and the same 5 of 6 defects on spec work. It cost the same on spec work and more on "find every bug" requests, where it reads more.
