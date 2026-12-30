@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- `review`: when a plan review finds that the plan leaves out part of the request, or picks one reading of it, the lead now covers that part or tells the user what it left out. Before, leads had their plan reviewed in 4 of 4 runs but acted on that finding in 1. With the new wording, 5 of 5 completed runs covered the whole request.
+
 ## 0.4.1
 
 - `reviewer`: a plan can be reviewed without a diff. The reviewer prompt, including its rule for plans, is the same for every strategy.
