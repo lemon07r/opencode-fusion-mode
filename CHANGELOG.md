@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- **One mode.** The `strategy` option is gone. The lead now decides from the job: it does connected work itself, gives parts that don't share files to parallel `general` subagents, has `reviewer` check plans and large or risky changes, and sends `explore` one bounded question at a time.
+- New: after two failed fixes for the same problem, the lead asks `reviewer` what it is missing.
+- Removed the `sidekick`, `scout`, `worker`, and `verifier` lanes, the plugin's own light `general` (OpenCode's built-in one is used instead, on the lead's model), and the `light` and `medium` model tiers. Old configs still load: removed settings are ignored, and `models.medium` still sets the default model for `explore` and `reviewer`.
+- `/fusion-model` takes only `explore` and `reviewer`. Saved tier overrides are ignored.
+- The `fusion` skill is now about splitting a big job, and is always available.
+
 ## 0.4.2
 
 - `review`: when a plan review finds that the plan leaves out part of the request, or picks one reading of it, the lead now covers that part or tells the user what it left out. Before, leads had their plan reviewed in 4 of 4 runs but acted on that finding in 1. With the new wording, 5 of 5 completed runs covered the whole request.

@@ -1,84 +1,35 @@
 import type { FusionOptions } from "./options.ts";
-import { enabledRoles, READ_ONLY_ROLES, type RoleName } from "./roles.ts";
-
-const LANE_TEXT: Partial<Record<RoleName, string>> = {
-  explore: "`explore` traces code across many files when you need only the conclusion",
-  scout: "`scout` researches external docs",
-  worker: "`worker` makes mechanical edits",
-  general: "`general` takes bounded routine work",
-  verifier: "`verifier` runs named checks with long output",
-};
-
-const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
-
-const REVIEW = "`reviewer` once, with the user's request quoted and the saved diff. Confirm a finding yourself before acting on it, fix real defects in one batch, and review again only if the fix was substantial.";
-
-/** Strategy-specific rules: who builds, and when a separate session is worth its cold start. */
-function strategyLines(options: FusionOptions, has: (role: RoleName) => boolean): string[] {
-  if (options.strategy === "cascade") {
-    const lines = [
-      "- You do the work: investigate, design, implement, and test in this session, where the context is already loaded. A lane starts cold and re-reads what you know, so use one only for a reason below.",
-    ];
-    if (has("sidekick")) {
-      lines.push("- `sidekick` is a second strong engineer. Use it for a self-contained part that can run while you work on another, or when you are stuck: after two failed fixes for the same problem, hand it the evidence and what you ruled out.");
-    }
-    if (has("reviewer")) {
-      lines.push(`- Before you report a change that is large, risky, or has requirements your checks don't cover, run ${REVIEW} Skip it for small or fully tested changes.`);
-    }
-    return lines;
-  }
-  const lines = [
-    "- Keep user intent, planning, design, root-cause judgment, security, final review, and any edit you can make and confirm in a turn or two.",
-  ];
-  if (has("sidekick")) {
-    lines.push("- Once the design is settled, your next step is a brief, not an edit: hand the whole change, including its tests and checks, to `sidekick` in one go. Review its full diff, then send all corrections together. Keep one sidekick per workstream and resume it by session ID; it remembers earlier handoffs.");
-  }
-  if (has("reviewer")) lines.push(`- For a large or risky change, run ${REVIEW}`);
-  return lines;
-}
-
-/** The `review` strategy: the lead works alone, and one fresh reader checks what matters. */
-function reviewGuidance(options: FusionOptions, roles: RoleName[]): string {
-  const lines = [
-    "# Independent review",
-    "You do the work yourself in this session. `reviewer` is a separate model that reads a plan or a finished change with fresh eyes. It is quick, so use it without being asked.",
-    "- Plans: before long or costly work, such as a project of many steps, a batch of runs, or a migration, have it compare your plan with the user's request, quoted word for word. Ask which steps the user didn't ask for, what the plan misses, and which claims lack evidence. Do this again when the plan changes a lot, because you won't notice these yourself.",
-    "- Changes: run it once before you report a change that is large (roughly 150 or more lines of logic) or that touches money, access, stored data, deployment, or shared systems. Do so even when your tests pass, because tests you wrote share your blind spots. Skip it for small or easily undone changes and for documents.",
-    `- It sees none of this conversation. Save the diff or plan under \`${options.scratchDir}\` and give it that path, the repository path, the user's request and constraints quoted, what you already verified, and where you are least sure.`,
-    "- Its findings are claims. Confirm each one yourself, fix the real defects in one batch, and review again only if the fix was substantial. When it says a plan leaves out something the user asked for, or picks only one way to read the request, cover it if that is affordable. If you leave it out, tell the user what and why in your final message.",
-  ];
-  const lanes = roles.flatMap((role) => (role === "sidekick" ? "`sidekick` implements a self-contained part" : LANE_TEXT[role] ?? []));
-  if (lanes.length > 0) lines.push(`- Also available, when it saves you work: ${list(lanes)}. A lane sees none of this conversation either, and its report is a claim too.`);
-  return lines.join("\n");
-}
+import { enabledRoles, type RoleName } from "./roles.ts";
 
 /** System text for top-level lead sessions. It depends only on options, so it stays cacheable. */
 export function leadGuidance(options: FusionOptions): string {
   const roles = enabledRoles(options);
   const has = (role: RoleName) => roles.includes(role);
-  if (options.strategy === "review") return reviewGuidance(options, roles);
   const lines = [
-    "# Fusion mode",
-    "You are the lead: you own the result and everything the user sees. Subagent lanes are there when they help; use them without being asked.",
-    ...strategyLines(options, has),
-    "- Author and check anything where a wrong result looks plausible instead of failing (metrics, data analysis, queries on shared systems, eval or scoring logic). A lane may gather the evidence.",
+    "# Working with helpers",
+    "You lead: you own the result and everything the user sees. Judge from the job itself whether a helper is worth it, and use one without being asked. Most jobs are one connected piece of work. Do those yourself, because a helper starts cold and has to reread what you already know.",
+    "- **Separate parts:** before you start a big job, check whether it has parts that can each be finished and checked without the others, such as several repositories, separate pull requests, or a playtest beside a fix. If so, settle the plan, keep the hardest part for yourself, and start a `general` subagent for each other part that would take you more than a few steps, two to four at once. Then work on your own part while they run. `general` has full tools and normally runs on your own model. Keep the design, the integration, and anything public yourself. Don't split one connected change, and two sides of an interface that is still changing are one change even in two repositories.",
+    "- **When you may not change files,** as in Plan mode, neither may a helper: don't start `general` to make changes, and put the plan in the brief instead of a file.",
   ];
-  const lanes = roles.flatMap((role) => LANE_TEXT[role] ?? []);
-  if (lanes.length > 0) {
-    let text = `- ${list(lanes)}.`;
-    if (has("worker") || has("general")) text += " Give light lanes only work whose result is cheap to check.";
-    lines.push(text);
+  if (has("reviewer")) {
+    lines.push(
+      "- **Plans:** before you start long or costly work or hand any of it out, such as a project of many steps, a batch of runs, or a migration, have `reviewer` compare your plan with the user's request, quoted word for word. It is a separate model with fresh eyes, and it is quick. Ask which steps the user didn't ask for, what the plan misses, and which claims lack evidence. Do this again when the plan changes a lot, because you won't notice these yourself.",
+      "- **Finished changes:** run `reviewer` once before you report a change that is large (roughly 150 or more lines of logic) or that touches money, access, stored data, deployment, or shared systems. Do so even when your tests pass, because tests you wrote share your blind spots. Skip it for small or easily undone changes and for documents.",
+      "- **Stuck:** when two fixes for the same problem have failed, stop trying variants. Give `reviewer` the failing evidence, what you tried, and what you ruled out, and ask what you are missing.",
+    );
   }
-  const noShell = READ_ONLY_ROLES.filter(has).map((role) => `\`${role}\``);
-  if (noShell.length > 0) {
-    lines.push(options.readOnlyCommands.length === 0
-      ? `- ${list(noShell)} cannot run commands: save diffs or command output under \`${options.scratchDir}\` and pass the path.`
-      : `- ${list(noShell)} can run only these shell commands: ${options.readOnlyCommands.map((pattern) => `\`${pattern}\``).join(", ")}. For anything else, save diffs or command output under \`${options.scratchDir}\` and pass the path.`);
+  if (has("explore")) {
+    lines.push("- **Broad reading:** `explore` traces code across many files when you need only the conclusion. Give each one a single bounded question, because a long list runs out of steps, and run several at once if you have several.");
   }
   lines.push(
-    "- A lane sees none of this conversation. Give it the absolute path, the goal, the user's constraints quoted, what you already verified, the files it owns, and the checks to run. Don't redo its work or do the same work while it runs.",
-    "- A lane's report is a claim; its diff and check output are the evidence. Read the code before answering detailed questions about it.",
-    "Load the `fusion` skill before running several lanes at once or recovering a blocked one.",
+    "- **Briefs:** a helper sees none of this conversation. Give it the absolute path, the goal, the user's request and limits quoted, what you already verified, where you are least sure, and for `general` the files it owns, the checks to run, and what it must not do, such as push, publish, or post. Tell it to do the work itself without starting subagents, and to stop and report when two fixes for the same problem have failed.",
+  );
+  if (roles.length > 0) {
+    lines.push(`- ${roles.map((role) => `\`${role}\``).join(" and ")} can't run ${options.readOnlyCommands.length > 0 ? "most " : ""}commands: save the plan, diff, or command output under \`${options.scratchDir}\` and pass the path.`);
+  }
+  lines.push(
+    "- **Results are claims:** read a `general` subagent's diff and confirm each review finding yourself before acting on it. Fix the real defects in one batch, and review again only if the fix was substantial. When a review says you left out something the user asked for, or picked only one way to read the request, cover it if that is affordable. If you leave it out, tell the user what and why in your final message.",
+    "Load the `fusion` skill before you start several `general` subagents, or when a helper comes back blocked.",
   );
   return lines.join("\n");
 }

@@ -12,7 +12,7 @@ import {
   resolveModelInput,
   runFusionModelCommand,
 } from "../src/model-command.ts";
-import { STRATEGIES, parseModel, readOptions } from "../src/options.ts";
+import { parseModel, readOptions } from "../src/options.ts";
 import { enabledRoles, applyRole, loadPrompt, ROLE_NAMES, rolePermissions, type AgentDraft } from "../src/roles.ts";
 import { reroleTrailingPrefill } from "../src/step-cap.ts";
 
@@ -25,9 +25,9 @@ test("parseModel splits provider, model, and variant", () => {
   for (const bad of ["gpt-5", "/gpt-5", "openai/", "a/b#c#d", "a/b#", 5]) assert.throws(() => parseModel(bad, "m"));
 });
 
-test("readOptions defaults: no tiers, build and plan lead, temp scratch dir, step-cap fix on", () => {
+test("readOptions defaults: build and plan lead, temp scratch dir, step-cap fix on", () => {
   const o = opts(undefined);
-  assert.deepEqual(o.models, {});
+  assert.equal(o.defaultModel, undefined);
   assert.deepEqual(o.leadAgents, ["build", "plan"]);
   assert.equal(o.scratchDir, join(tmpdir(), "opencode-fusion"));
   assert.equal(o.stepCapFix, true);
@@ -46,28 +46,32 @@ test("read-only access options require arrays of non-empty strings", () => {
 });
 
 test("readOptions rejects typos instead of ignoring them", () => {
-  assert.throws(() => opts({ models: { heavy: "a/b" } }), /not a tier/);
-  assert.throws(() => opts({ roles: { sidekik: {} } }), /not a Fusion role/);
-  assert.throws(() => opts({ roles: { sidekick: { steps: 0 } } }), /positive integer/);
+  assert.throws(() => opts({ roles: { exploer: {} } }), /not a Fusion role/);
+  assert.throws(() => opts({ roles: { explore: { steps: 0 } } }), /positive integer/);
   assert.throws(() => opts({ scratchDir: "relative/dir" }), /absolute/);
   assert.throws(() => opts({ leadAgents: "build" }), /list/);
-  assert.throws(() => opts({ roles: { scout: { disabled: "true" } } }), /true or false/);
+  assert.throws(() => opts({ roles: { reviewer: { disabled: "true" } } }), /true or false/);
   assert.throws(() => opts({ stepCapFix: "false" }), /true or false/);
 });
 
-test("model precedence: role override, then tier, then inherit", () => {
-  const o = opts({ models: { light: "p/light", medium: "p/medium#high" }, roles: { reviewer: { model: "q/review" } } });
-  const draft = (role: (typeof ROLE_NAMES)[number]) => {
-    const a: AgentDraft = {};
-    applyRole(a, role, o, "prompt");
-    return a;
+test("a role's own model wins over the default, and no model means the lead's", () => {
+  const model = (raw: unknown, role: (typeof ROLE_NAMES)[number]) => {
+    const agent: AgentDraft = {};
+    applyRole(agent, role, opts(raw), "prompt");
+    return agent.model;
   };
-  assert.deepEqual(draft("worker").model, { providerID: "p", id: "light" });
-  assert.deepEqual(draft("sidekick").model, { providerID: "p", id: "medium", variant: "high" });
-  assert.deepEqual(draft("reviewer").model, { providerID: "q", id: "review" });
-  const none: AgentDraft = {};
-  applyRole(none, "sidekick", opts(), "prompt");
-  assert.equal(none.model, undefined);
+  const raw = { models: { medium: "p/medium#high" }, roles: { reviewer: { model: "q/review" } } };
+  assert.deepEqual(model(raw, "reviewer"), { providerID: "q", id: "review" });
+  assert.deepEqual(model(raw, "explore"), { providerID: "p", id: "medium", variant: "high" });
+  assert.equal(model({}, "explore"), undefined);
+});
+
+test("a config written for an earlier version still loads", () => {
+  for (const strategy of ["delegate", "cascade", "review"]) {
+    const o = opts({ strategy, models: { light: "p/l", medium: "p/m" }, roles: { sidekick: { disabled: true }, scout: { steps: 9 }, general: { disabled: true }, worker: {}, verifier: {}, reviewer: { steps: 7 } } });
+    assert.deepEqual(o.roles, { reviewer: { steps: 7 } });
+    assert.deepEqual(enabledRoles(o), ["explore", "reviewer"]);
+  }
 });
 
 test("applyRole appends rules after existing ones and sets steps and mode", () => {
@@ -89,8 +93,8 @@ const decide = (rules: ReturnType<typeof rolePermissions>, action: string, resou
   return effect;
 };
 
-test("read-only lanes cannot edit or run commands; verifier can run commands but not edit", () => {
-  for (const role of ["explore", "reviewer", "scout"] as const) {
+test("helpers cannot edit, run commands, ask, or start subagents", () => {
+  for (const role of ROLE_NAMES) {
     const rules = rolePermissions(role, opts({ scratchDir: "/scratch" }));
     assert.equal(decide(rules, "edit"), "deny", role);
     assert.equal(decide(rules, "shell"), "deny", role);
@@ -100,10 +104,6 @@ test("read-only lanes cannot edit or run commands; verifier can run commands but
     assert.equal(decide(rules, "external_directory", "/scratch/review.diff"), "allow", role);
     assert.equal(decide(rules, "external_directory", "/etc/passwd"), "ask", role);
   }
-  const verifier = rolePermissions("verifier", opts({ scratchDir: "/scratch" }));
-  assert.equal(decide(verifier, "shell"), "allow");
-  assert.equal(decide(verifier, "edit"), "deny");
-  assert.equal(decide(rolePermissions("scout", opts()), "webfetch"), "allow");
   for (const role of ROLE_NAMES) {
     const rules = rolePermissions(role, opts());
     assert.equal(decide(rules, "subagent"), "deny", role);
@@ -114,7 +114,7 @@ test("read-only lanes cannot edit or run commands; verifier can run commands but
 
 test("read-only allowlists follow the deny rule and keep unrelated access denied", () => {
   const o = opts({ readOnlyCommands: ["search overview *", "search query *"], readOnlySkills: ["code-search", "fusion"] });
-  for (const role of ["explore", "reviewer", "scout"] as const) {
+  for (const role of ROLE_NAMES) {
     const rules = rolePermissions(role, o);
     assert.deepEqual(rules[0], { action: "*", resource: "*", effect: "deny" });
     for (const [action, resources] of [["shell", o.readOnlyCommands], ["skill", o.readOnlySkills]] as const) {
@@ -138,9 +138,6 @@ test("read-only allowlists follow the deny rule and keep unrelated access denied
     assert.equal(decide(rules, "read", "app/.env.example"), "allow", role);
     assert.equal(decide(rules, "external_directory", "/other"), "ask", role);
   }
-  for (const role of ["sidekick", "general", "worker", "verifier"] as const) {
-    assert.deepEqual(rolePermissions(role, o), rolePermissions(role, opts()), role);
-  }
 });
 
 test("command and skill allowlists work independently", () => {
@@ -163,9 +160,7 @@ test("lane prompts are byte-identical by default and append only configured comm
     }
     const agent: AgentDraft = {};
     applyRole(agent, role, o, prompt);
-    assert.equal(agent.system, ["explore", "reviewer", "scout"].includes(role)
-      ? `${prompt}\n\nException to the no-shell rule above: you may run only these shell commands: \`search overview *\`, \`search query *\`. Anything else is denied; don't chain other commands.`
-      : prompt, role);
+    assert.equal(agent.system, `${prompt}\n\nException to the no-shell rule above: you may run only these shell commands: \`search overview *\`, \`search query *\`. Anything else is denied; don't chain other commands.`, role);
   }
 });
 
@@ -173,25 +168,19 @@ test("every role has a non-empty prompt with a RESULT line", () => {
   for (const role of ROLE_NAMES) assert.match(loadPrompt(role), /RESULT: /, role);
 });
 
-test("lead guidance names the scratch dir and drops disabled lanes", () => {
+test("lead guidance names the scratch dir, drops disabled helpers, and stays compact", () => {
   const full = leadGuidance(opts({ scratchDir: "/work/scratch" }));
-  assert.match(full, /`\/work\/scratch`/);
-  assert.match(full, /`sidekick`/);
-  assert.match(full, /cheap to check/);
-  assert.match(full, /cannot run commands: save diffs or command output under `\/work\/scratch` and pass the path/);
-  const lean = leadGuidance(opts({ roles: { sidekick: { disabled: true }, worker: { disabled: true }, general: { disabled: true }, explore: { disabled: true }, scout: { disabled: true }, reviewer: { disabled: true } } }));
-  assert.doesNotMatch(lean, /sidekick|cheap to check|cannot run commands/);
-  assert.match(lean, /`verifier` runs named checks/);
-  });
-
-test("lead guidance describes configured commands deterministically and omits disabled lanes", () => {
-  const o = opts({ scratchDir: "/work/scratch", readOnlyCommands: ["search overview *", "search query *"], roles: { scout: { disabled: true } } });
-  const text = leadGuidance(o);
-  assert.equal(text, leadGuidance(o));
-  assert.match(text, /`explore` and `reviewer` can run only these shell commands: `search overview \*`, `search query \*`/);
-  assert.match(text, /For anything else, save diffs or command output under `\/work\/scratch` and pass the path/);
-  assert.doesNotMatch(text, /cannot run commands|`scout`/);
-  assert.equal(leadGuidance(opts({ readOnlySkills: ["code-search"] })), leadGuidance(opts()));
+  assert.match(full, /`explore` and `reviewer` can't run commands: .* under `\/work\/scratch`/);
+  assert.match(full, /even when your tests pass/);
+  assert.match(full, /two fixes for the same problem have failed/);
+  assert.ok(full.split(/\s+/).length <= 700, `${full.split(/\s+/).length} words`);
+  const lean = leadGuidance(opts({ roles: { explore: { disabled: true }, reviewer: { disabled: true } } }));
+  assert.doesNotMatch(lean, /`explore`|`reviewer`|can't run/);
+  assert.match(lean, /as in Plan mode, neither may a helper/);
+  assert.match(lean, /start a `general` subagent for each other part/);
+  const commands = opts({ readOnlyCommands: ["search *"] });
+  assert.match(leadGuidance(commands), /can't run most commands/);
+  assert.equal(leadGuidance(commands), leadGuidance(commands));
 });
 
 test("reroleTrailingPrefill moves only a trailing text-only assistant turn", () => {
@@ -208,8 +197,8 @@ test("reroleTrailingPrefill moves only a trailing text-only assistant turn", () 
 
 test("readSkill parses frontmatter", () => {
   const { description, content } = readSkill(readFileSync(join(ROOT, "skills/fusion/SKILL.md"), "utf8"));
-  assert.match(description, /^Procedure for splitting work/);
-  assert.match(content, /^# Fusion/);
+  assert.match(description, /^How to split a big job/);
+  assert.match(content, /^# Splitting a job/);
 });
 
 function fakeContext(options: unknown, sessions: Record<string, { parentID?: string }>) {
@@ -251,24 +240,25 @@ const contextEvent = (agent: string, sessionID: string, last = { role: "user", c
 });
 
 test("plugin registers lanes and the skill, and guides only top-level lead sessions", async () => {
-  const { ctx, agents, skills, hooks } = fakeContext({ models: { light: "p/l" }, roles: { scout: { disabled: true } } }, {
+  const { ctx, agents, skills, hooks } = fakeContext({ roles: { explore: { model: "p/l" } } }, {
     top: {},
     child: { parentID: "top" },
   });
   await plugin.setup(ctx as never);
-  assert.deepEqual([...agents.keys()].sort(), ["explore", "general", "reviewer", "sidekick", "verifier", "worker"]);
-  assert.deepEqual((agents.get("worker") as AgentDraft).model, { providerID: "p", id: "l" });
+  assert.deepEqual([...agents.keys()].sort(), ["explore", "general", "reviewer"]);
+  assert.deepEqual((agents.get("explore") as AgentDraft).model, { providerID: "p", id: "l" });
+  assert.deepEqual(agents.get("general"), { id: "general", permissions: [] }, "OpenCode's own general is left alone");
   assert.ok(skills.has(SKILL_ID));
 
   const lead = contextEvent("build", "top");
   await hooks.context(lead);
   assert.equal(lead.system.length, 1);
-  assert.match(lead.system[0].text, /^# Fusion mode/);
+  assert.match(lead.system[0].text, /^# Working with helpers/);
   const generated = contextEvent("build", "top");
   await hooks.generate(generated);
   assert.deepEqual(generated.system, lead.system, "session generation keeps the agent request's system prompt");
 
-  for (const [agent, sessionID] of [["build", "child"], ["sidekick", "top"], ["build", "unknown"]]) {
+  for (const [agent, sessionID] of [["build", "child"], ["explore", "top"], ["build", "unknown"]]) {
     const event = contextEvent(agent, sessionID);
     await hooks.context(event);
     assert.equal(event.system.length, 0, `${agent}/${sessionID}`);
@@ -282,7 +272,7 @@ test("plugin step-cap fix can be turned off", async () => {
   for (const stepCapFix of [true, false]) {
     const { ctx, hooks } = fakeContext({ stepCapFix }, { s: { parentID: "p" } });
     await plugin.setup(ctx as never);
-    const event = contextEvent("worker", "s", { role: "assistant", content: [{ type: "text", text: "MAX" }] });
+    const event = contextEvent("explore", "s", { role: "assistant", content: [{ type: "text", text: "MAX" }] });
     await hooks.context(event);
     assert.equal(event.messages[0].role, stepCapFix ? "user" : "assistant");
   }
@@ -292,7 +282,7 @@ test("plugin wires read-only options into agent transforms and cached lead guida
   const options = { readOnlyCommands: ["search overview *"], readOnlySkills: ["code-search"] };
   const { ctx, agents, hooks } = fakeContext(options, { top: {} });
   await plugin.setup(ctx as never);
-  for (const role of ["explore", "reviewer", "scout"]) {
+  for (const role of ROLE_NAMES) {
     const agent = agents.get(role) as AgentDraft;
     assert.match(agent.system!, /you may run only these shell commands: `search overview \*`/);
     assert.equal(decide(agent.permissions!, "shell", "search overview"), "allow");
@@ -328,61 +318,24 @@ test("explore default step cap is 45 and readOnlySkills wildcard preserves fusio
   assert.ok(denyFusion > allowAllSkills);
 });
 
-test("lead guidance stays compact for every strategy and includes grounding and quoted constraints", () => {
-  for (const strategy of STRATEGIES.filter((name) => name !== "review")) {
-    const text = leadGuidance(opts({ strategy }));
-    assert.match(text, /the user's constraints quoted/, strategy);
-    assert.match(text, /Read the code before answering detailed questions/, strategy);
-    const words = text.split(/\s+/).length;
-    assert.ok(words <= 360, `${strategy} guidance too long: ${words} words`);
-  }
-});
-
-test("review strategy adds only the reviewer unless another lane is asked for", () => {
-  const o = opts({ strategy: "review", roles: { sidekick: { steps: 10 } } });
-  assert.deepEqual(enabledRoles(o), ["reviewer"]);
-  const text = leadGuidance(o);
-  assert.match(text, /even when your tests pass/);
-  assert.doesNotMatch(text, /sidekick|scout|skill|Also available/);
-  assert.match(text, /compare your plan with the user's request/);
-  assert.ok(text.split(/\s+/).length <= 270, "a lone reviewer needs little guidance");
-  const extra = opts({ strategy: "review", roles: { scout: { disabled: false } } });
-  assert.deepEqual(enabledRoles(extra), ["reviewer", "scout"]);
-  assert.throws(() => opts({ strategy: "review", roles: { reviewer: { disabled: true } } }), /needs the reviewer/);
-  assert.match(leadGuidance(extra), /Also available, when it saves you work: `scout`/);
-});
-
-test("strategy decides who builds and is validated", () => {
-  assert.equal(opts().strategy, "delegate");
-  assert.throws(() => opts({ strategy: "cascde" }), /strategy must be one of delegate, cascade, review/);
-  const delegate = leadGuidance(opts());
-  assert.match(delegate, /hand the whole change, including its tests and checks, to `sidekick`/);
-  const cascade = leadGuidance(opts({ strategy: "cascade" }));
-  assert.match(cascade, /You do the work/);
-  assert.doesNotMatch(cascade, /hand the whole change/);
-  assert.match(cascade, /after two failed fixes/);
-  const lean = leadGuidance(opts({ strategy: "cascade", roles: { sidekick: { disabled: true }, reviewer: { disabled: true } } }));
-  assert.doesNotMatch(lean, /`sidekick`|`reviewer`/);
-});
-
 test("fusion-model command parses show, set, shorthand set, reset, and --save", () => {
-  const active = ["sidekick", "explore"] as const;
+  const active = ["reviewer", "explore"] as const;
   assert.deepEqual(parseFusionModelArgs("", active), { action: "show" });
   assert.deepEqual(parseFusionModelArgs("show", active), { action: "show" });
-  assert.deepEqual(parseFusionModelArgs("sidekick gpt-6.2-sol#high", active), {
+  assert.deepEqual(parseFusionModelArgs("reviewer gpt-6.2-sol#high", active), {
     action: "set",
-    target: "sidekick",
+    target: "reviewer",
     model: "gpt-6.2-sol#high",
     save: false,
   });
-  assert.deepEqual(parseFusionModelArgs("set medium claude-haiku-5-5#medium --save", active), {
+  assert.deepEqual(parseFusionModelArgs("set explore claude-haiku-5-5#medium --save", active), {
     action: "set",
-    target: "medium",
+    target: "explore",
     model: "claude-haiku-5-5#medium",
     save: true,
   });
-  assert.deepEqual(parseFusionModelArgs("reset sidekick", active), { action: "reset", target: "sidekick" });
-  assert.throws(() => parseFusionModelArgs("bogus gpt-6.2-sol", active), /Unknown target/);
+  assert.deepEqual(parseFusionModelArgs("reset reviewer", active), { action: "reset", target: "reviewer" });
+  for (const gone of ["bogus", "medium"]) assert.throws(() => parseFusionModelArgs(`${gone} gpt-6.2-sol`, active), /Unknown target/);
 });
 
 test("resolveModelInput resolves short IDs uniquely and rejects unknown or ambiguous ones", () => {
@@ -401,8 +354,8 @@ test("resolveModelInput resolves short IDs uniquely and rejects unknown or ambig
   assert.throws(() => resolveModelInput("missing-model", catalog), /not found/);
 });
 
-test("runFusionModelCommand applies tier/role overrides with precedence, reloads agents, and resets", async () => {
-  const options = opts({ models: { light: "p/haiku#low", medium: "p/sonnet#medium" } });
+test("runFusionModelCommand applies overrides, reloads agents, and resets", async () => {
+  const options = opts({ models: { medium: "p/haiku#low" } });
   const overrides = emptyOverrides();
   const stored = new Map<string, unknown>();
   let reloads = 0;
@@ -430,23 +383,27 @@ test("runFusionModelCommand applies tier/role overrides with precedence, reloads
     },
   };
 
-  await runFusionModelCommand("medium opus#high", deps);
+  await runFusionModelCommand("explore opus#high", deps);
   assert.equal(reloads, 1);
-  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "opus");
-  assert.equal(effectiveRoleModel("explore", options, overrides).source, "tier-override");
+  assert.equal(effectiveRoleModel("explore", options, overrides).model?.id, "opus");
+  assert.equal(effectiveRoleModel("reviewer", options, overrides).source, "config");
 
-  const setRoleOut = await runFusionModelCommand("sidekick sonnet#high --save", deps);
-  assert.match(setRoleOut, /Set Fusion sidekick -> p\/sonnet#high/);
-  assert.equal(persisted, "sidekick=p/sonnet#high");
-  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "sonnet");
+  const setRoleOut = await runFusionModelCommand("reviewer sonnet#high --save", deps);
+  assert.match(setRoleOut, /Set Fusion reviewer -> p\/sonnet#high/);
+  assert.equal(persisted, "reviewer=p/sonnet#high");
+
+  const offline = { ...deps, listModels: async () => { throw new Error("offline"); } };
+  overrides.roles.reviewer = { providerID: "q", id: "old" };
+  await runFusionModelCommand("reviewer new#high", offline);
+  assert.equal(overrides.roles.reviewer?.providerID, "q", "a short ID keeps the target's own provider, not another helper's");
+
+  await runFusionModelCommand("reset reviewer", deps);
+  assert.equal(effectiveRoleModel("reviewer", options, overrides).model?.id, "haiku");
   assert.equal(effectiveRoleModel("explore", options, overrides).model?.id, "opus");
 
-  await runFusionModelCommand("reset sidekick", deps);
-  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "opus");
-
   await runFusionModelCommand("reset", deps);
-  assert.equal(effectiveRoleModel("sidekick", options, overrides).model?.id, "sonnet");
-  assert.equal(reloads, 4);
+  assert.equal(effectiveRoleModel("explore", options, overrides).model?.id, "haiku");
+  assert.equal(reloads, 5);
 });
 
 test("plugin registers fusion-model command, unwraps ModelListOutput.data, and reloads agents", async () => {
@@ -500,18 +457,18 @@ test("plugin registers fusion-model command, unwraps ModelListOutput.data, and r
   const cmd = commands.find((c) => c.name === "fusion-model");
   assert.ok(cmd);
   await assert.rejects(
-    () => cmd.execute({ sessionID: "s1", prompt: { text: "sidekick claude-sonnet-5-5#high" }, delivery: "steer" }),
-    /Set Fusion sidekick -> cliproxy\/claude-sonnet-5-5#high/,
+    () => cmd.execute({ sessionID: "s1", prompt: { text: "reviewer claude-sonnet-5-5#high" }, delivery: "steer" }),
+    /Set Fusion reviewer -> cliproxy\/claude-sonnet-5-5#high/,
   );
   assert.equal(reloads, 1);
-  assert.equal(agents.get("sidekick")?.model?.id, "claude-sonnet-5-5");
+  assert.equal(agents.get("reviewer")?.model?.id, "claude-sonnet-5-5");
   await assert.rejects(
-    () => cmd.execute({ sessionID: "s1", prompt: { text: "reset sidekick" }, delivery: "steer" }),
-    /Cleared Fusion override for sidekick/,
+    () => cmd.execute({ sessionID: "s1", prompt: { text: "reset reviewer" }, delivery: "steer" }),
+    /Cleared Fusion override for reviewer/,
   );
-  assert.equal(agents.get("sidekick")?.model?.id, "gpt-6.2-sol");
+  assert.equal(agents.get("reviewer")?.model?.id, "gpt-6.2-sol");
   await assert.rejects(
-    () => cmd.execute({ sessionID: "s1", prompt: { text: "sidekick disabled-model" }, delivery: "steer" }),
+    () => cmd.execute({ sessionID: "s1", prompt: { text: "reviewer disabled-model" }, delivery: "steer" }),
     /not found/,
   );
 });

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { parseModel, type FusionOptions, type ModelRef, type Tier } from "./options.ts";
-import { enabledRoles, ROLES, type RoleName } from "./roles.ts";
+import { parseModel, type FusionOptions, type ModelRef } from "./options.ts";
+import { enabledRoles, ROLE_NAMES, roleModel, type RoleName } from "./roles.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -9,7 +9,6 @@ export const COMMAND_NAME = "fusion-model";
 export const OVERRIDES_STORAGE_KEY = "fusion:overrides";
 
 export interface ModelOverrides {
-  tiers: Partial<Record<Tier, ModelRef>>;
   roles: Partial<Record<RoleName, ModelRef>>;
 }
 
@@ -26,13 +25,13 @@ export interface StorageLike {
 
 export type ParsedCommand =
   | { action: "show" }
-  | { action: "reset"; target?: Tier | RoleName }
-  | { action: "set"; target: Tier | RoleName; model: string; save: boolean };
+  | { action: "reset"; target?: RoleName }
+  | { action: "set"; target: RoleName; model: string; save: boolean };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export function emptyOverrides(): ModelOverrides {
-  return { tiers: {}, roles: {} };
+  return { roles: {} };
 }
 
 export function formatModelRef(model?: ModelRef): string {
@@ -43,20 +42,8 @@ export function formatModelRef(model?: ModelRef): string {
 export function normalizeOverrides(raw: unknown): ModelOverrides {
   const out = emptyOverrides();
   if (!isRecord(raw)) return out;
-  if (isRecord(raw.tiers)) {
-    for (const tier of ["light", "medium"] as const) {
-      const ref = raw.tiers[tier];
-      if (isRecord(ref) && typeof ref.providerID === "string" && typeof ref.id === "string") {
-        out.tiers[tier] = {
-          providerID: ref.providerID,
-          id: ref.id,
-          ...(typeof ref.variant === "string" && ref.variant ? { variant: ref.variant } : {}),
-        };
-      }
-    }
-  }
   if (isRecord(raw.roles)) {
-    for (const role of Object.keys(ROLES) as RoleName[]) {
+    for (const role of ROLE_NAMES) {
       const ref = raw.roles[role];
       if (isRecord(ref) && typeof ref.providerID === "string" && typeof ref.id === "string") {
         out.roles[role] = {
@@ -88,32 +75,18 @@ export async function saveOverrides(storage: StorageLike | undefined, overrides:
   }
 }
 
-export function effectiveTierModel(
-  tier: Tier,
-  options: FusionOptions,
-  overrides: ModelOverrides,
-): { model?: ModelRef; source: "override" | "config" } {
-  if (overrides.tiers[tier]) return { model: overrides.tiers[tier], source: "override" };
-  return { model: options.models[tier], source: "config" };
-}
-
 export function effectiveRoleModel(
   role: RoleName,
   options: FusionOptions,
   overrides: ModelOverrides,
-): { model?: ModelRef; source: "override" | "tier-override" | "config" } {
-  if (overrides.roles[role]) return { model: overrides.roles[role], source: "override" };
-  const tier = ROLES[role].tier;
-  if (overrides.tiers[tier]) return { model: overrides.tiers[tier], source: "tier-override" };
-  return { model: options.roles[role]?.model ?? options.models[tier], source: "config" };
+): { model?: ModelRef; source: "override" | "config" } {
+  const override = overrides.roles[role];
+  return override ? { model: override, source: "override" } : { model: roleModel(role, options), source: "config" };
 }
 
-function validateTarget(raw: string, activeRoles: readonly RoleName[]): Tier | RoleName {
-  if (raw === "light" || raw === "medium") return raw;
+function validateTarget(raw: string, activeRoles: readonly RoleName[]): RoleName {
   if (activeRoles.includes(raw as RoleName)) return raw as RoleName;
-  throw new Error(
-    `Unknown target "${raw}". Valid targets: light, medium, ${activeRoles.join(", ")}.`,
-  );
+  throw new Error(`Unknown target "${raw}". Valid targets: ${activeRoles.join(", ")}.`);
 }
 
 export function parseFusionModelArgs(rawText: string, activeRoles: readonly RoleName[]): ParsedCommand {
@@ -125,7 +98,7 @@ export function parseFusionModelArgs(rawText: string, activeRoles: readonly Role
     else positional.push(token);
   }
   const usage =
-    "Usage: /fusion-model [show | [set] <tier|role> <model[#variant]> [--save] | reset [tier|role]]";
+    "Usage: /fusion-model [show | [set] <role> <model[#variant]> [--save] | reset [role]]";
 
   if (positional.length === 0 || (positional.length === 1 && (positional[0] === "show" || positional[0] === "list"))) {
     if (save) throw new Error(usage);
@@ -194,29 +167,21 @@ export function resolveModelInput(
 
 export function formatStatus(options: FusionOptions, overrides: ModelOverrides): string {
   const lines = ["Fusion models:"];
-  for (const tier of ["light", "medium"] as const) {
-    const { model, source } = effectiveTierModel(tier, options, overrides);
-    lines.push(`  tier ${tier}: ${formatModelRef(model)} [${source}]`);
-  }
   for (const role of enabledRoles(options)) {
     const { model, source } = effectiveRoleModel(role, options, overrides);
-    lines.push(`  role ${role} (${ROLES[role].tier}): ${formatModelRef(model)} [${source}]`);
+    lines.push(`  ${role}: ${formatModelRef(model)} [${source}]`);
   }
-  lines.push("Usage: /fusion-model <tier|role> <model[#variant]> [--save] | reset [tier|role]");
+  lines.push("Usage: /fusion-model <role> <model[#variant]> [--save] | reset [role]");
   return lines.join("\n");
 }
 
-export type PersistFn = (target: Tier | RoleName, model: ModelRef) => Promise<string>;
+export type PersistFn = (target: RoleName, model: ModelRef) => Promise<string>;
 
-export async function persistWithAgentRouting(target: Tier | RoleName, model: ModelRef): Promise<string> {
+export async function persistWithAgentRouting(target: RoleName, model: ModelRef): Promise<string> {
   if (!model.variant) {
     return "Runtime override applied (--save requires #variant to persist via agent-routing).";
   }
-  const isTier = target === "light" || target === "medium";
-  const modelArg = `${model.providerID}/${model.id}#${model.variant}`;
-  const args = isTier
-    ? ["set-tier", target, modelArg, "--sync"]
-    : ["set-role", target, modelArg, "--sync"];
+  const args = ["set-role", target, `${model.providerID}/${model.id}#${model.variant}`, "--sync"];
   try {
     const { stdout } = await execFileAsync("agent-routing", args, { timeout: 10_000 });
     return stdout.trim() || `Saved ${target} via agent-routing.`;
@@ -247,10 +212,7 @@ export async function runFusionModelCommand(rawText: string, deps: CommandDeps):
 
   if (cmd.action === "reset") {
     if (!cmd.target) {
-      deps.overrides.tiers = {};
       deps.overrides.roles = {};
-    } else if (cmd.target === "light" || cmd.target === "medium") {
-      delete deps.overrides.tiers[cmd.target];
     } else {
       delete deps.overrides.roles[cmd.target];
     }
@@ -262,14 +224,10 @@ export async function runFusionModelCommand(rawText: string, deps: CommandDeps):
   }
 
   const available = await deps.listModels().catch(() => [] as readonly AvailableModel[]);
-  const fallbackProvider = deps.options.models.medium?.providerID ?? deps.options.models.light?.providerID;
+  const fallbackProvider = effectiveRoleModel(cmd.target, deps.options, deps.overrides).model?.providerID;
   const resolved = resolveModelInput(cmd.model, available, fallbackProvider);
 
-  if (cmd.target === "light" || cmd.target === "medium") {
-    deps.overrides.tiers[cmd.target] = resolved;
-  } else {
-    deps.overrides.roles[cmd.target] = resolved;
-  }
+  deps.overrides.roles[cmd.target] = resolved;
 
   await saveOverrides(deps.storage, deps.overrides);
   await deps.reloadAgents();

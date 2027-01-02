@@ -27,11 +27,10 @@ export function readSkill(text: string): { description: string; content: string 
 }
 
 /**
- * Fusion mode for OpenCode: the session's own agent is the lead, a persistent
- * sidekick implements decided work, and read-only and light lanes take bounded
- * work. Adds the lanes as agents (user config still overrides them), the lead's
- * guidance on top-level sessions, the `fusion` skill, and a fix for lanes that
- * fail at their step limit.
+ * Fusion mode for OpenCode: the session's own agent leads and decides from the
+ * job when help is worth it. Adds the `reviewer` and `explore` agents (user
+ * config still overrides them), the lead's guidance on top-level sessions, the
+ * `fusion` skill, and a fix for subagents that fail at their step limit.
  */
 export default {
   id: PLUGIN_ID,
@@ -52,7 +51,7 @@ export default {
       await ctx.command.transform((editor) => {
         editor.add({
           name: COMMAND_NAME,
-          description: "Show or set Fusion tier/role models [show | <tier|role> <model[#variant]> [--save] | reset]",
+          description: "Show or set helper models [show | <role> <model[#variant]> [--save] | reset]",
           execute: async (input) => {
             const output = await runFusionModelCommand(input.prompt.text, {
               options,
@@ -75,8 +74,7 @@ export default {
 
     const skill = readSkill(readFileSync(SKILL_PATH, "utf8"));
     await ctx.skill.transform((editor) => {
-      // The skill is about splitting work across lanes, which the `review` strategy doesn't do.
-      if (options.strategy === "review" || editor.get(SKILL_ID)) return;
+      if (editor.get(SKILL_ID)) return;
       // Skill.Info uses branded strings; these values are fixed and valid.
       editor.add({ id: SKILL_ID, name: "Fusion", description: skill.description, path: SKILL_PATH, content: skill.content } as Parameters<typeof editor.add>[0]);
     });

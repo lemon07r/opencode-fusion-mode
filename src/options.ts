@@ -1,16 +1,8 @@
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
-export type Tier = "light" | "medium";
-
-/**
- * How the lead splits work. `delegate`: hand decided builds to the sidekick; pays off when the lanes cost less than
- * the lead. `cascade`: the lead builds in its own warm context, one bounded review checks the result, and other lanes
- * are for parallel or stuck work; pays off when the lanes cost as much as the lead or more. `review`: the lead does
- * everything itself and only the reviewer is added, for changes that deserve a second pair of eyes.
- */
-export type Strategy = "delegate" | "cascade" | "review";
-export const STRATEGIES: readonly Strategy[] = ["delegate", "cascade", "review"];
+/** Roles of earlier versions. Their settings are ignored so an old config still loads. */
+const RETIRED_ROLES = ["sidekick", "scout", "general", "worker", "verifier"];
 
 export interface ModelRef {
   providerID: string;
@@ -25,8 +17,8 @@ export interface RoleOptions {
 }
 
 export interface FusionOptions {
-  strategy: Strategy;
-  models: Partial<Record<Tier, ModelRef>>;
+  /** Default for both helpers, from the `models.medium` option of earlier versions. */
+  defaultModel?: ModelRef;
   roles: Record<string, RoleOptions>;
   leadAgents: string[];
   readOnlyCommands: string[];
@@ -68,19 +60,14 @@ function stringList(value: unknown, where: string): string[] {
 /** Validates plugin options. Unknown roles are rejected so a typo does not silently do nothing. */
 export function readOptions(raw: unknown, knownRoles: readonly string[]): FusionOptions {
   const input = isRecord(raw) ? raw : {};
-  const models: FusionOptions["models"] = {};
-  if (input.models !== undefined) {
-    if (!isRecord(input.models)) throw new Error("models must be an object with light and/or medium");
-    for (const [tier, value] of Object.entries(input.models)) {
-      if (tier !== "light" && tier !== "medium") throw new Error(`models.${tier} is not a tier; use light or medium`);
-      if (value !== undefined && value !== null && value !== "") models[tier] = parseModel(value, `models.${tier}`);
-    }
-  }
+  const medium = isRecord(input.models) ? input.models.medium : undefined;
+  const defaultModel = medium ? parseModel(medium, "models.medium") : undefined;
 
   const roles: FusionOptions["roles"] = {};
   if (input.roles !== undefined) {
     if (!isRecord(input.roles)) throw new Error("roles must be an object keyed by role name");
     for (const [name, value] of Object.entries(input.roles)) {
+      if (RETIRED_ROLES.includes(name)) continue;
       if (!knownRoles.includes(name)) throw new Error(`roles.${name} is not a Fusion role (${knownRoles.join(", ")})`);
       if (!isRecord(value)) throw new Error(`roles.${name} must be an object`);
       const role: RoleOptions = {};
@@ -113,15 +100,10 @@ export function readOptions(raw: unknown, knownRoles: readonly string[]): Fusion
     scratchDir = resolve(expanded);
   }
 
-  const strategy = input.strategy ?? "delegate";
-  if (!STRATEGIES.includes(strategy as Strategy)) throw new Error(`strategy must be one of ${STRATEGIES.join(", ")}`);
-
-  if (strategy === "review" && roles.reviewer?.disabled) throw new Error("strategy \"review\" needs the reviewer; to work without helpers, remove the plugin");
-
   if (input.stepCapFix !== undefined && typeof input.stepCapFix !== "boolean") throw new Error("stepCapFix must be true or false");
 
   return {
-    strategy: strategy as Strategy, models, roles, leadAgents, scratchDir,
+    ...(defaultModel ? { defaultModel } : {}), roles, leadAgents, scratchDir,
     readOnlyCommands: stringList(input.readOnlyCommands, "readOnlyCommands"),
     readOnlySkills: stringList(input.readOnlySkills, "readOnlySkills"),
     stepCapFix: input.stepCapFix !== false,
