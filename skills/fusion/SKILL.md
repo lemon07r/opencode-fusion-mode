@@ -11,6 +11,7 @@ A subagent pays again for context you already hold. It earns that back when it r
 
 - Settle the design and any shared interface first. Subagents carry out what you wrote, so a wrong assumption in a brief costs a whole round.
 - Give each part its own files, and its own repository or worktree when two parts would otherwise build or commit in the same place.
+- One subagent per part. Don't cut one repository or module into halves, because a problem that crosses the cut is missed by both.
 - Two to four at once is usually plenty. Keep the part that needs the most judgment, and don't hand that one out.
 - If the plan needs a review, get it before you start anything.
 
@@ -43,7 +44,7 @@ Report: <changes with path:line, check results, what is unfinished or uncertain>
 
 ## Joining the results
 
-- Read each whole diff against the request, then send one consolidated correction to the same session.
+- Read each whole diff against the request, then send one consolidated correction to the same session. If something is missing, such as 13 of 14 bugs found, send that back too. Reading the whole part again yourself costs more than the subagent did.
 - Trust checks reported with output unless the inputs changed or something looks wrong. Run the checks that cover all parts once, after they join.
 - A named root cause is a guess until its code path is shown to run in the failing case.
 

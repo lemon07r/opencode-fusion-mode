@@ -1,6 +1,6 @@
 {
   "name": "opencode-fusion-mode",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Fusion mode for OpenCode 2: your agent leads, splits separate parts across parallel subagents, and has a second model check plans and risky changes.",
   "license": "MIT",
   "author": "lemon07r",

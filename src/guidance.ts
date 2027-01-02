@@ -28,7 +28,7 @@ export function leadGuidance(options: FusionOptions): string {
     lines.push(`- ${roles.map((role) => `\`${role}\``).join(" and ")} can't run ${options.readOnlyCommands.length > 0 ? "most " : ""}commands: save the plan, diff, or command output under \`${options.scratchDir}\` and pass the path.`);
   }
   lines.push(
-    "- **Results are claims:** read a `general` subagent's diff and confirm each review finding yourself before acting on it. Fix the real defects in one batch, and review again only if the fix was substantial. When a review says you left out something the user asked for, or picked only one way to read the request, cover it if that is affordable. If you leave it out, tell the user what and why in your final message.",
+    "- **Results are claims:** read a `general` subagent's diff and confirm each review finding yourself before acting on it. When a part comes back incomplete or wrong, resume that subagent with what is missing instead of redoing its part, because it already holds the context. Fix the real defects in one batch, and review again only if the fix was substantial. When a review says you left out something the user asked for, or picked only one way to read the request, cover it if that is affordable. If you leave it out, tell the user what and why in your final message.",
     "Load the `fusion` skill before you start several `general` subagents, or when a helper comes back blocked.",
   );
   return lines.join("\n");

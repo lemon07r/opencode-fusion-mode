@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Splitting a job: one subagent per part, and never one repository cut into halves. In three runs each of a three-repository job, this used about 16% fewer uncached input and output tokens with no loss in quality.
+- When a part comes back incomplete, the lead is told to resume that subagent instead of redoing its work.
+
 ## 0.5.0
 
 - **One mode.** The `strategy` option is gone. The lead now decides from the job: it does connected work itself, gives parts that don't share files to parallel `general` subagents, has `reviewer` check plans and large or risky changes, and sends `explore` one bounded question at a time.
