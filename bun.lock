@@ -5,7 +5,7 @@
     "": {
       "name": "opencode-fusion-mode",
       "devDependencies": {
-        "@opencode/plugin": "2.4.6",
+        "@opencode/plugin": "2.7.0",
         "@types/node": "^26.6.4",
         "typescript": "^7.0.2",
       },
@@ -108,17 +108,17 @@
 
     "@npmcli/run-script": ["@npmcli/run-script@10.0.4", "", { "dependencies": { "@npmcli/node-gyp": "^5.0.0", "@npmcli/package-json": "^7.0.0", "@npmcli/promise-spawn": "^9.0.0", "node-gyp": "^12.1.0", "proc-log": "^6.0.0" } }, "sha512-mGUWr1uMnf0le2TwfOZY4SFxZGXGfm4Jtay/nwAa2FLNAKXUoUwaGwBMNH36UHPtinWfTSJ3nqFQr0091CxVGg=="],
 
-    "@opencode/ai": ["@opencode/ai@2.4.6", "", { "dependencies": { "@aws-sdk/credential-providers": "3.1057.0", "@opencode/schema": "2.4.6", "@smithy/eventstream-codec": "4.2.14", "@smithy/util-utf8": "4.2.2", "aws4fetch": "1.0.20", "effect": "4.1.0", "google-auth-library": "10.9.1" } }, "sha512-z8J7FTWaT/rgLMrByro0cHzOty5Vbtvc+Y9U6UbWi46f8eA4emEBl4p7Hd9Ou4Wl19YbqrBKNfUeXstXi9tvEA=="],
+    "@opencode/ai": ["@opencode/ai@2.7.0", "", { "dependencies": { "@aws-sdk/credential-providers": "3.1057.0", "@opencode/schema": "2.7.0", "@smithy/eventstream-codec": "4.2.14", "@smithy/util-utf8": "4.2.2", "@standard-schema/spec": "1.1.0", "aws4fetch": "1.0.20", "effect": "4.1.0", "google-auth-library": "10.9.1" } }, "sha512-gc1qmeMRzZacV/mjqMY0PVpSpoLOFSgWKXPhOasGEWHe8yA3gCV0QWx2Iu16cnYVMMM10/cRWKhtMtJ+2QiOmA=="],
 
-    "@opencode/client": ["@opencode/client@2.4.6", "", { "dependencies": { "@opencode/protocol": "2.4.6", "@opencode/schema": "2.4.6" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-MNpNdiSHRPC21TZRH8OJZUA4GCBXD4gob2cQcqRIzIWB7dSefUT8Nhs/bKJxGqdnQhQNnkdpco/S61+1Wv074g=="],
+    "@opencode/client": ["@opencode/client@2.7.0", "", { "dependencies": { "@opencode/protocol": "2.7.0", "@opencode/schema": "2.7.0" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-o2KF++i1Td+06a1rtfZa02IVeuHXmXoAWB53iVLmrQDsPep/ChjZ0axxVEmHzJNLntnDO2t/w2nzSIOf1ykDjA=="],
 
-    "@opencode/plugin": ["@opencode/plugin@2.4.6", "", { "dependencies": { "@ai-sdk/provider": "3.0.19", "@opencode/ai": "2.4.6", "@opencode/client": "2.4.6", "@opencode/protocol": "2.4.6", "@opencode/schema": "2.4.6", "@opencode/util": "2.4.6", "effect": "4.1.0" }, "peerDependencies": { "@opencode/theme": "2.4.6", "@opentui/core": ">=0.8.0", "@opentui/solid": ">=0.8.0", "electron": "*", "solid-js": ">=1.9.0", "vite": ">=6", "vite-plugin-solid": ">=2.11" }, "optionalPeers": ["@opencode/theme", "@opentui/core", "@opentui/solid", "electron", "solid-js", "vite", "vite-plugin-solid"] }, "sha512-jOwSD0LluQPURyMmiBhWUbRFOoo0x9aX+eDncfObeCyPpPOaOXgxA7qFOe1nsoFlzd6Ug/laYmXVqRZ3x0V2vg=="],
+    "@opencode/plugin": ["@opencode/plugin@2.7.0", "", { "dependencies": { "@ai-sdk/provider": "3.0.19", "@opencode/ai": "2.7.0", "@opencode/client": "2.7.0", "@opencode/protocol": "2.7.0", "@opencode/schema": "2.7.0", "@opencode/util": "2.7.0", "effect": "4.1.0" }, "peerDependencies": { "@opencode/theme": "2.7.0", "@opentui/core": ">=0.8.0", "@opentui/solid": ">=0.8.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["@opencode/theme", "@opentui/core", "@opentui/solid", "solid-js"] }, "sha512-zgE0jCb7Rh9qEGR8qitduji+vBrqSHzhl0JOHwuA0I4gVx2O19eQshxBUuEnVN8fCHvHj4cycDRw6xNWUmFOAg=="],
 
-    "@opencode/protocol": ["@opencode/protocol@2.4.6", "", { "dependencies": { "@opencode/schema": "2.4.6", "effect": "4.1.0" } }, "sha512-o+z4ni6H9qN/lJtdDtuJIHyE1xuohVju0uW8Fp34liAOc1kj1TO0nUpgFo82qy+ugx40eBmA8W3UVuV5fu7h3A=="],
+    "@opencode/protocol": ["@opencode/protocol@2.7.0", "", { "dependencies": { "@opencode/schema": "2.7.0", "effect": "4.1.0" } }, "sha512-CX7BXs/YyvHhIRjtkrxaxT+R0dTGF3ZhjrZPrtV9EnPV5gWTTgw/0+d6nWI7RRgkL38KUfU8ySVWwZK7triwtw=="],
 
-    "@opencode/schema": ["@opencode/schema@2.4.6", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-FmkW8XxovSyCf8bbtJWPCGc20cEb29T+hM0E1Fgmf1HjQWDoC87PWDFgCSA+w8Q6+/tbNVgagB+l0RjgEzTMTg=="],
+    "@opencode/schema": ["@opencode/schema@2.7.0", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-GOUYZgMkuWpzKYnL0gBIysU15+BESSFr17ATZWtgJKX+LVavOpPK/f9fBoViccJlobP91tb9BQbfShv1dZROZQ=="],
 
-    "@opencode/util": ["@opencode/util@2.4.6", "", { "dependencies": { "@effect/platform-node": "4.1.0", "@effect/platform-node-shared": "4.1.0", "@npmcli/arborist": "9.4.0", "@npmcli/config": "10.8.1", "cross-spawn": "7.0.6", "effect": "4.1.0", "glob": "13.0.5", "mime-types": "3.0.2", "minimatch": "10.2.5", "npm-package-arg": "13.0.2", "open": "11.0.4", "pacote": "21.5.1" } }, "sha512-iAtZE0uUzmyKcH7caLp6ezx0QZQ+Uq58GJF6D4cS4RKfkLJd2Ku37NdCx3VriVV1uddh7MQM4CglUqXklS3awQ=="],
+    "@opencode/util": ["@opencode/util@2.7.0", "", { "dependencies": { "@effect/platform-node": "4.1.0", "@effect/platform-node-shared": "4.1.0", "@npmcli/arborist": "9.4.0", "@npmcli/config": "10.8.1", "cross-spawn": "7.1.2", "effect": "4.1.0", "glob": "13.0.5", "mime-types": "3.0.2", "minimatch": "10.2.5", "npm-package-arg": "13.0.2", "open": "11.0.4", "pacote": "21.5.1" } }, "sha512-6Bx2oKxdaVAD+WAP0te+ygcl8jYSSHUxWZLbAdxGU1WBQnvY1mMnlMoNobADKOl2ZKJNNgQvzEClid54mevW3A=="],
 
     "@redis/bloom": ["@redis/bloom@6.3.0", "", { "peerDependencies": { "@redis/client": "^6.3.0" } }, "sha512-NQ5poYpZr0jv6zazN1cy6JY5kIipKFZ3R9GTL4kOUTX3a9YAfY29U8bsE4lWhVQEM+G4V0BXVC57mubIdDijeA=="],
 
@@ -248,7 +248,7 @@
 
     "content-type": ["content-type@2.1.0", "", {}, "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag=="],
 
-    "cross-spawn": ["cross-spawn@7.0.6", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA=="],
+    "cross-spawn": ["cross-spawn@7.1.2", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="],
 
     "cssesc": ["cssesc@3.0.0", "", { "bin": { "cssesc": "bin/cssesc" } }, "sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg=="],
 
